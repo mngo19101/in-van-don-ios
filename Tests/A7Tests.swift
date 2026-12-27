@@ -63,9 +63,23 @@ final class A7Tests: XCTestCase {
         XCTAssertThrowsError(try p.draftLabel(Draft(id:"",name:"An")))
         let job = try p.job(pdf)
         XCTAssertTrue(job.starts(with:Data("SIZE 74 mm,105 mm".utf8)))
+        let bitmap = try XCTUnwrap(job.range(of:Data("BITMAP 8,8,72,824,0,".utf8)))
+        let row = bitmap.upperBound + 72 * 480
+        let line = job[row..<(row+72)]
+        let first = try XCTUnwrap(line.firstIndex(where: { $0 != 255 }))
+        let last = try XCTUnwrap(line.lastIndex(where: { $0 != 255 }))
+        XCTAssertGreaterThan(last-first,40,"The barcode must span most of the label width")
         let folder = try FileManager.default.url(for:.documentDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
         try pdf.write(to:folder.appendingPathComponent("A7-sample.pdf"))
         try job.write(to:folder.appendingPathComponent("A7-test.bin"))
+        for (size,dpi,code) in [("74x105","300","VTP123456789VN"),("70x100","203","12345678901"),("75x100","203","A12345678")] {
+            let variant = Paper(size,dpi)
+            let source = try variant.draftLabel(Draft(id:code,name:"Khách thử"))
+            try variant.job(source).write(to:folder.appendingPathComponent("A7-"+code+".bin"))
+            let document = PDFDocument()
+            try variant.append(source,to:document)
+            try XCTUnwrap(document.dataRepresentation()).write(to:folder.appendingPathComponent("A7-"+code+".pdf"))
+        }
     }
 
     @MainActor func testOnDeviceWebBridge() async throws {

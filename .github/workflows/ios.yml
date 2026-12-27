@@ -46,8 +46,8 @@ jobs:
         name: Sample from simulator tests
         run: |
           folder=$(xcrun simctl get_app_container "$PHONE" vn.invanDon.mobile.a7 data)
-          cp "$folder/Documents/A7-sample.pdf" .
-          cp "$folder/Documents/A7-test.bin" .
+          cp "$folder/Documents"/A7-*.pdf .
+          cp "$folder/Documents"/A7-*.bin .
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -55,6 +55,6 @@ jobs:
           path: |
             test.log
             results.xcresult
-            A7-sample.pdf
-            A7-test.bin
+            A7-*.pdf
+            A7-*.bin
           retention-days: 3

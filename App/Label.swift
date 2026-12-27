@@ -28,8 +28,14 @@ struct Paper {
     private func draw(_ pdf: CGPDFPage, on context: CGContext, in box: CGRect) {
         let rect = pdf.getBoxRect(.cropBox)
         let landscape = (rect.width > rect.height) != (pdf.rotationAngle % 180 != 0)
+        // Quartz fits oversized pages but doesn't enlarge small ones. First set the
+        // canvas scale explicitly, then let Quartz resolve the crop box and rotation.
+        let oriented = CGRect(x:0,y:0,width:min(rect.width,rect.height),height:max(rect.width,rect.height))
+        let fit = min(box.width/oriented.width, box.height/oriented.height)
         context.saveGState()
-        context.concatenate(pdf.getDrawingTransform(.cropBox,rect:box,rotate:landscape ? 90 : 0,preserveAspectRatio:true))
+        context.translateBy(x:box.midX-oriented.midX*fit,y:box.midY-oriented.midY*fit)
+        context.scaleBy(x:fit,y:fit)
+        context.concatenate(pdf.getDrawingTransform(.cropBox,rect:oriented,rotate:landscape ? 90 : 0,preserveAspectRatio:true))
         context.drawPDFPage(pdf)
         context.restoreGState()
     }
@@ -44,7 +50,7 @@ struct Paper {
         let area = CGRect(x:0,y:0,width:w,height:h)
         bitmap.setFillColor(gray:1,alpha:1)
         bitmap.fill(area)
-        bitmap.interpolationQuality = .high
+        bitmap.interpolationQuality = .none
         draw(pdf,on:bitmap,in:area)
         guard let raw = bitmap.data?.assumingMemoryBound(to:UInt8.self) else { throw Notice("Không đọc được tem.") }
         var mask = [UInt8](repeating:0xff,count:w*h/8)
