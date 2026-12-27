@@ -107,6 +107,9 @@ final class ViettelPost {
     private let sso = "https://oms-sso-2-api.viettelpost.vn"
     private let otp = "https://otp-verify.okd.viettelpost.vn"
     private let api = "https://api.viettelpost.vn"
+    private static let printPath = "/api/setting/encryptLinkPrintV2"
+    private struct PrintResponseError: Error { let status: Int }
+    private var useServerPostage = false
     private var nonce: String?
     private var key: P256.Signing.PrivateKey?
     private var pending: Object = [:]
@@ -172,6 +175,7 @@ final class ViettelPost {
         }
         if res.statusCode == 429 { throw Notice("Viettel Post đang giới hạn yêu cầu. Chờ ít phút rồi thử lại.") }
         guard (200..<300).contains(res.statusCode), !result.isEmpty else {
+            if address == api + Self.printPath { throw PrintResponseError(status:res.statusCode) }
             throw Notice("Viettel Post chưa chấp nhận yêu cầu (HTTP \(res.statusCode)).")
         }
         return result
@@ -185,6 +189,7 @@ final class ViettelPost {
     func logout() throws {
         try Vault.delete("session")
         account = nil
+        useServerPostage = false
         nonce = nil
         pending = [:]
     }
@@ -293,25 +298,53 @@ final class ViettelPost {
               url.port == nil || url.port == 443 else { return false }
         return host == "viettelpost.vn" || host.hasSuffix(".viettelpost.vn")
     }
-    static func printBody(_ id: String) -> Object {
-        ["ORDER_NUMBER":"\(id),\(Int(Date().timeIntervalSince1970 * 1000) + 3600000)",
-         "TYPE":100, "IS_SHOW_POSTAGE":false, "PRINT_COPY":1]
+    static func printBody(_ id: String, serverPostage: Bool = false) -> Object {
+        var body: Object = ["ORDER_NUMBER":"\(id),\(Int(Date().timeIntervalSince1970 * 1000) + 3600000)",
+                            "TYPE":100, "PRINT_COPY":1]
+        if !serverPostage { body["IS_SHOW_POSTAGE"] = 0 }
+        return body
+    }
+    private func link(_ draft: Draft) async throws -> URL {
+        let j: Object
+        do {
+            do {
+                j = try await call(Self.printPath, Self.printBody(draft.id, serverPostage:useServerPostage))
+            } catch let e as PrintResponseError where !useServerPostage && [400,422].contains(e.status) {
+                // Request a link only. Optional field absent = use the shop setting.
+                j = try await call(Self.printPath, Self.printBody(draft.id, serverPostage:true))
+                if !j.yes("error") && !j.object("data").string("enCryptUrl").isEmpty { useServerPostage = true }
+            }
+        } catch let e as PrintResponseError {
+            throw Notice("Không lấy được liên kết in A7 từ Viettel Post (HTTP \(e.status)). Đơn vẫn là nháp.")
+        } catch is URLError {
+            throw Notice("Lỗi mạng khi xin liên kết in A7. Vui lòng thử lại.")
+        }
+        let payload = j.object("data")
+        let raw = payload.string("enCryptUrl").isEmpty ? payload.string("encryptUrl") : payload.string("enCryptUrl")
+        guard !j.yes("error"), let url = URL(string:raw), Self.validLink(url)
+        else { throw Notice("Viettel Post chưa trả liên kết in A7. Đơn vẫn là nháp.") }
+        return url
     }
     func pdf(_ draft: Draft) async throws -> Data {
-        let j = try await call("/api/setting/encryptLinkPrintV2", Self.printBody(draft.id))
-        guard !j.yes("error"), let url = URL(string:j.object("data").string("enCryptUrl")), Self.validLink(url)
-        else { throw Notice("Viettel Post chưa cấp tem A7 cho đơn nháp. Đơn vẫn được giữ nguyên.") }
-        var download = url
+        var download = try await link(draft)
         for _ in 0...3 {
             var request = URLRequest(url:download, cachePolicy:.reloadIgnoringLocalCacheData, timeoutInterval:35)
-            request.setValue("application/pdf", forHTTPHeaderField:"Accept")
-            let (data, reply) = try await http.data(for:request)
+            request.setValue("text/html,application/xhtml+xml,application/pdf", forHTTPHeaderField:"Accept")
+            let data: Data, reply: URLResponse
+            do { (data,reply) = try await http.data(for:request) }
+            catch { throw Notice("Lỗi mạng khi tải phiếu A7 của Viettel Post.") }
             guard let res = reply as? HTTPURLResponse else { break }
             if (300...399).contains(res.statusCode), let location = res.value(forHTTPHeaderField:"Location"),
                let next = URL(string:location,relativeTo:download)?.absoluteURL, Self.validLink(next) { download = next; continue }
-            guard res.statusCode == 200, data.count <= 16000000, data.starts(with:Data("%PDF-".utf8)) else { break }
-            return data
+            guard res.statusCode == 200 else { throw Notice("Tải phiếu A7 thất bại (HTTP \(res.statusCode)).") }
+            guard !data.isEmpty, data.count <= 16000000 else { break }
+            if data.starts(with:Data("%PDF-".utf8)) { return data }
+            if download.host?.lowercased() == "print.viettelpost.vn", download.path == "/report",
+               let html = String(data:data,encoding:.utf8) {
+                return try await A7Report.render(html, order:draft.id)
+            }
+            break
         }
-        throw Notice("Chưa tải được PDF A7 của Viettel Post. Không in trang lỗi.")
+        throw Notice("Viettel Post chưa trả đúng phiếu A7. Không in trang lỗi.")
     }
 }
