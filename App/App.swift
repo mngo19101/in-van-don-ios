@@ -57,7 +57,7 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
     }
     private func emit(_ name: String, _ value: Object) {
         web.callAsyncJavaScript("window.eventFromApp?.(eventName, info)", arguments:["eventName":name,"info":value],
-                                in:nil,contentWorld:.page,completionHandler:nil)
+                                in:nil,in:.page,completionHandler:nil)
     }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {

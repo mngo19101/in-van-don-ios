@@ -40,7 +40,7 @@ struct Draft: Equatable {
         }
         var drafts = [Draft]()
         for order in list {
-            let status = order.string("status").isEmpty ? order.string("ORDER_STATUS") : order.string("status")
+            let status = order.string("ORDER_STATUS").isEmpty ? order.string("status") : order.string("ORDER_STATUS")
             guard status.isEmpty || status == "-100" else { continue }
             let id = order.string("ORDER_NUMBER")
             let name = order.string("RECEIVER_FULLNAME")

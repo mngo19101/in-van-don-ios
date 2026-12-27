@@ -2,7 +2,7 @@ import Foundation
 import CoreBluetooth
 
 @MainActor
-final class Printer: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
+final class Printer: NSObject, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
     private var central: CBCentralManager!
     private var nearby: [UUID:CBPeripheral] = [:]
     private var names: [UUID:String] = [:]

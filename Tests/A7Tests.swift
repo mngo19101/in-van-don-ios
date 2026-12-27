@@ -66,7 +66,7 @@ final class A7Tests: XCTestCase {
           const title = document.querySelector('#login h1').textContent;
           const loaded = document.getElementById('sentImage').naturalWidth > 0;
           return answer.printer && loaded ? title : 'error';
-        """,arguments:[:],in:nil,contentWorld:.page)
+        """,arguments:[:],in:nil,in:.page)
         XCTAssertEqual(status as? String,"In vận đơn")
     }
 }
