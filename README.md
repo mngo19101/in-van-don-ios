@@ -1,0 +1,40 @@
+# In vận đơn A7 cho iPhone
+
+Ứng dụng độc lập cho iOS 16 trở lên. Giao diện dựa trên 5 màn hình trong file In vận đơn.html. Mã Swift xử lý đăng nhập, tải đơn và gửi lệnh in. Giao diện, hình minh họa và phông chữ Be Vietnam Pro nằm trong app. Ứng dụng không dùng tài khoản hoặc máy chủ ChốtLive.
+
+## Cài trên iPhone
+
+Bản IPA do quy trình build tạo ra chưa ký. Có thể ký và cài bằng [Sideloadly](https://sideloadly.io/) trên Windows với thiết bị và tài khoản Apple của bạn.
+
+1. Nối iPhone với máy tính qua USB. Xác nhận tin cậy đúng máy tính của bạn trên iPhone nếu được hỏi.
+2. Mở Sideloadly, chọn iPhone, kéo tệp **In-van-don-A7.ipa** vào ô IPA và làm theo các bước ký bằng tài khoản Apple của bạn. Không gửi mật khẩu hoặc OTP vào cuộc trò chuyện.
+3. Nếu iOS yêu cầu tin cậy nhà phát triển, kiểm tra đúng tài khoản mình vừa dùng tại **Cài đặt → Cài đặt chung → VPN & Quản lý thiết bị**. Xem [hướng dẫn của Sideloadly](https://sideloadly.io/faq) nếu gặp lỗi cài đặt.
+
+## In lần đầu
+
+1. Mở **In vận đơn** và nhập tài khoản Viettel Post. Nếu được yêu cầu OTP, chọn SMS hoặc email rồi nhập mã trong app. Dữ liệu phiên được lưu trong Keychain của thiết bị. App không lưu mật khẩu.
+2. Chạm thanh máy in màu đen. Chọn **Loại tem** và đúng kích thước cuộn giấy. Mặc định A7 là 74 × 105 mm, có thêm 75 × 100 và 70 × 100 mm. Đặt độ phân giải theo tem thông số trên máy.
+3. Chọn **Bluetooth · TSPL**, bật máy A318BT, chạm **Tìm máy in** và chọn đúng thiết bị. Cho phép Bluetooth khi iPhone hỏi. Chọn **In thử 1 tem**, kiểm tra lề, chiều in và giấy chỉ tiến một tem. Dùng **Chia sẻ PDF** nếu máy không xuất hiện, không hỗ trợ lệnh TSPL hoặc in sai. Trong chế độ PDF hãy mở file trong FlashLabel và kết nối máy in bằng ứng dụng đó.
+4. Bấm biểu tượng máy in ở cạnh tên để in một đơn. Để in nhiều đơn, chạm từng tên hoặc **Chọn tất cả**, kiểm tra số đơn đã chọn rồi bấm **In … đơn**. Khi tìm theo tên, **Chọn kết quả** chỉ tác động đến các dòng đang hiện. Những đơn đã chọn trước đó vẫn được giữ và tính vào tổng số sẽ in. Có thể tìm không dấu.
+5. Giữ app mở trong lúc gửi. **Đã gửi** có nghĩa là app đã chuyển lệnh qua Bluetooth. Kiểm tra tem thực tế trước khi gửi lại. Khi bị ngắt, những đơn chưa gửi vẫn được chọn. Kiểm tra riêng dòng **Cần kiểm tra** để tránh in trùng.
+6. Trong **Tài khoản**, chọn khoảng thời gian tải đơn, từ 7 đến 365 ngày gần nhất. Mặc định là 30 ngày theo giờ Việt Nam. Khi đổi shop, chạm **Đăng xuất** và xác nhận.
+
+## Chọn loại tem
+
+- **Phiếu Viettel Post** là lựa chọn mặc định. Khi bấm In, app yêu cầu PDF A7 cho từng đơn đã chọn và giữ nguyên trạng thái nháp. Nếu tải phiếu thất bại, app dừng và thông báo. App không tự chuyển sang tem nội bộ, duyệt đơn, sửa đơn, hủy đơn hay gọi bưu tá.
+- **Mã nội bộ** là tùy chọn phụ. App tạo tem trên iPhone với tên người nhận, mã đơn nháp, mã vạch Code 128 và dòng nhắc chưa duyệt gửi hàng. Chỉ dùng để phân loại hàng nội bộ.
+- Chế độ **Chia sẻ PDF** gộp một trang mỗi đơn. Chỉ lưu và chia sẻ PDF tại nơi bạn tin cậy vì tệp có thể chứa thông tin người nhận.
+
+## Giới hạn và kiểm tra
+
+App dùng luồng đăng nhập và đọc danh sách tương ứng trang [Viettel Post](https://viettelpost.vn/). Giao diện web của hãng có thể thay đổi. Đăng nhập thực tế, quyền lấy phiếu và giao thức của từng phiên bản máy in cần được kiểm tra bằng tài khoản và phần cứng thật. [Thông tin dòng máy A318BT](https://flashlabel.vn/may-in-don-hang-flashlabel-a318bt-in-tu-dien-thoai-kho-a7-in-don-shopee-ma-van-don-phieu-gui-hang/) và [hướng dẫn in PDF của hãng](https://help.flashlabel.com/support/solutions/articles/150000193686-how-to-print-images-and-pdfs-with-ios).
+
+## Mã nguồn
+
+Dùng XcodeGen trên macOS để tạo project từ project.yml và build scheme InVanDon. Workflow trong .github/workflows/ios.yml tạo IPA không ký và chạy XCTest trên iPhone Simulator. Các dữ liệu kiểm thử là dữ liệu giả. Giấy phép phông chữ nằm trong App/Web/fonts/OFL.txt.
+
+Kiểm tra bổ sung trong thư mục checks dùng Python 3. Chạy từ thư mục dự án.
+
+- `python checks/ui.py` dùng Playwright và Chromium để kiểm tra giao diện với dữ liệu mẫu. Ảnh lưu ở .work/check.
+- `python checks/ipa.py <đường-dẫn-IPA>` kiểm tra cấu trúc bản cài đặt và tài nguyên giao diện.
+- `python checks/barcode.py <thư-mục-kết-quả-máy-ảo>` dùng PyMuPDF, Pillow và zxing-cpp để đối chiếu mã vạch trên PDF và gói lệnh TSPL do XCTest tạo.
