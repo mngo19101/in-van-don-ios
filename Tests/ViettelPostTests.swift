@@ -116,13 +116,25 @@ final class ViettelPostTests: XCTestCase {
         </style></head><body><div class="group-btn">OUTSIDE</div>
         <div class="page"><div class="mainPrints"><img class="img-A7" src="data:image/svg+xml;base64,\(Data(bg.utf8).base64EncodedString())">
         <div style="position:absolute;top:20px;left:10px">PHIẾU THỬ A7</div>
+        <div id="block_2" style="position:absolute;right:10px;top:75px"><div class="right">123456789012</div></div>
         <div id="barCode_Code" style="text-align:center;position:absolute;top:100px;width:100%">
-        <img width="140" height="40" src="data:image/png;base64,\(try png(bars.outputImage,scale:2))"><br>123456789012</div>
+        <img width="140" height="40" src="data:image/png;base64,\(try png(bars.outputImage,scale:2))">
+        <div class="label"><span>123456&#8203;789012</span></div></div>
         <div style="position:absolute;top:180px;left:10px">Người nhận thử</div>
         <div id="qr_code" style="position:absolute;right:10px;top:180px">
         <img width="56" height="56" src="data:image/png;base64,\(try png(qr.outputImage,scale:10))"></div>
         </div></div><script>document.body.innerHTML='Scripts should not run'</script></body></html>
         """
+    }
+
+    @MainActor func testA7NumberFormatting() async throws {
+        let html = try report()
+        let number = "123456789012"
+        for formatted in ["123456789012", "<span>123</span>&nbsp;456&#8206;789012", "<a>123456789012</a>"] {
+            let body = html.replacingOccurrences(of:"123456&#8203;789012",with:formatted)
+            let pdf = try await A7Report.render(body,order:number)
+            XCTAssertGreaterThan(try Paper("74x105","203").job(pdf).count,50000)
+        }
     }
 
     @MainActor func testRejectWrongOrIncompleteHTML() async throws {
@@ -131,6 +143,9 @@ final class ViettelPostTests: XCTestCase {
         let damaged = html.replacingOccurrences(of:#"data:image/png;base64,[^"]+"#,with:"data:image/png;base64,ZA==",options:.regularExpression)
         for (body,id,reason) in [("Link đã hết hạn sử dụng","123456789012","hết hạn"),
                                 (html,"12345678901","in nhầm"),
+                                (html.replacingOccurrences(of:"123456&#8203;789012",with:"123456789011"),"123456789012","in nhầm"),
+                                (html.replacingOccurrences(of:"123456789012",with:"123456789013"),"123456789012","in nhầm"),
+                                (html.replacingOccurrences(of:"123456&#8203;789012",with:"123456789012-2"),"123456789012","in nhầm"),
                                 (html + "<div class='mainPrints'></div>","123456789012","một tem"),
                                 (missingQR,"123456789012","thiếu mã vạch hoặc mã QR"),
                                 (damaged,"123456789012","tải đủ")] {

@@ -61,22 +61,31 @@ final class A7Report: NSObject, WKNavigationDelegate {
 
         // Only native code runs in the isolated content world. Never evaluate server scripts.
         let inspect = #"""
-        if (document.readyState !== 'complete') return 'incomplete';
-        const labels = document.querySelectorAll('.mainPrints');
-        if (labels.length !== 1 || !labels[0].querySelector('img.img-A7')) return 'layout';
+        const doc = document;
+        const all = (selector,root=doc) => [...root.querySelectorAll(selector)];
+        if (doc.readyState !== 'complete') return 'incomplete';
+        const labels = all('.mainPrints');
+        if (labels.length !== 1 || !all('img.img-A7',labels[0]).length) return 'layout';
         const label = labels[0];
-        if ([...document.querySelectorAll('link[rel=stylesheet]')].some(l => !l.sheet)) return 'incomplete';
-        const imgs = [...label.querySelectorAll('img')];
+        if (all('link[rel=stylesheet]').some(l => !l.sheet)) return 'incomplete';
+        const imgs = all('img',label);
         if (imgs.some(i => !i.complete || !i.naturalWidth || !i.naturalHeight)) return 'incomplete';
         const codes = imgs.filter(i => i.src.startsWith('data:image/'));
-        const bars = codes.find(i => i.naturalWidth > i.naturalHeight * 2);
-        if (!bars || !codes.some(i => i !== bars && i.naturalWidth === i.naturalHeight)) return 'codes';
-        const printed = bars.parentElement.innerText.split(/[^0-9A-Za-z_-]+/);
-        if (!printed.includes(order)) return 'mismatch';
-        const style = document.createElement('style');
+        const bars = codes.filter(i => i.naturalWidth > i.naturalHeight * 2);
+        if (bars.length !== 1 || !codes.some(i => i.naturalWidth === i.naturalHeight)) return 'codes';
+        // The A7 number can be split into spans or wrapped in a telephone link by iOS.
+        // Restrict comparison to the two waybill fields. Never search addresses or notes.
+        const block = bars[0].closest('#barCode_Code') || bars[0].parentElement;
+        const fields = all('.label',block);
+        if (!fields.length) fields.push(block);
+        fields.push(...all('#block_2 .right',label));
+        const clean = s => String(s).replace(/[\s\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f]/g,'');
+        const ids = fields.map(f => clean(f.textContent)).filter(Boolean);
+        if (!ids.length || ids.some(id => id !== clean(order))) return 'mismatch';
+        const style = doc.createElement('style');
         style.textContent = 'body,html,.page,.mainPrints{margin:0!important;padding:0!important;-webkit-text-size-adjust:none!important}' +
           '.group-btn{display:none!important} .page{width:1024px!important} img[src^="data:image/"]{image-rendering:pixelated}';
-        document.head.appendChild(style);
+        doc.head.appendChild(style);
         const r = label.getBoundingClientRect();
         if (r.width < 370 || r.width > 390 || r.height < 265 || r.height > 285 ||
             r.x < 0 || r.y < 0 || r.right > innerWidth || r.bottom > innerHeight) return 'layout';
