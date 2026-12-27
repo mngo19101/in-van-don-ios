@@ -42,6 +42,9 @@ header h1{flex:1}
 #signin .stack{margin-top:4px}
 #eye{background:none;margin-right:-10px}
 #eye[aria-pressed=true]{color:var(--red)}
+#tryPrinter,#scanPC{min-height:44px;color:#b80f2c;font-weight:600;gap:9px}
+#test:disabled{opacity:.75}
+#devices{max-height:25vh;overflow:auto}
 #disclaimer{text-align:center;font-size:12px;line-height:18px;color:#6b6f79;margin-top:auto}
 .device{gap:12px;padding:12px 14px;border-radius:18px;background:#1d1f26;color:white;text-align:left}
 .device .lines{flex:1}

@@ -56,6 +56,9 @@ with sync_playwright() as pw:
   assert slide[2]<=slide[1]+1,slide
   print(slide)
  snap('login');dims()
+ click('#tryPrinter');wait('setup');click('#test')
+ assert p.evaluate("calls.includes('test') && !calls.includes('login')")
+ click('#setup .close')
  fill('phone','0900000000');fill('password','test')
  click('#eye');assert p.locator('#password').get_attribute('type')=='text'
  click('#sign');wait('otp');click('#sms');fill('code','000000');click('#verify')

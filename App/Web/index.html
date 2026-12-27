@@ -34,6 +34,7 @@
       <label class="field"><svg><use href="#i-lock"/></svg><input id="password" aria-label="Mật khẩu" type="password" autocomplete="current-password" placeholder="Mật khẩu" required><button type="button" class="icon" id="eye" aria-label="Hiện hoặc ẩn mật khẩu"><svg><use href="#i-eye"/></svg></button></label>
     </div>
     <button class="primary" id="sign">Đăng nhập</button>
+    <button id="tryPrinter" type="button"><svg><use href="#i-printer"/></svg>In thử qua Bluetooth</button>
     <p id="disclaimer">Không phải ứng dụng chính thức của Viettel Post</p>
   </form>
 </section>
@@ -82,7 +83,9 @@
     </div>
     <p id="labelHelp"></p>
     <div id="ble" class="stack"><p id="hint"></p><div id="devices"></div>
-      <button class="primary plain" id="scan">Tìm máy in</button><button class="primary plain" id="test">In thử 1 tem</button>
+      <button class="primary plain" id="scan">Tìm máy in</button>
+      <button id="scanPC">Tìm máy in ảo trên PC</button>
+      <button class="primary plain" id="test">In thử 1 tem</button>
       <button class="primary plain" id="forget">Ngắt kết nối</button>
     </div>
     <p id="pdfHelp" hidden>Mỗi đơn một trang A7. Lưu PDF hoặc mở bằng ứng dụng FlashLabel để in.</p>

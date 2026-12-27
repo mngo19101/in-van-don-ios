@@ -1,9 +1,15 @@
 import XCTest
 import PDFKit
 import WebKit
+import CoreBluetooth
 @testable import InVanDon
 
 final class A7Tests: XCTestCase {
+    @MainActor func testVirtualPrinterBeforeLogin() async throws {
+        XCTAssertTrue(Printer.isVirtual([CBAdvertisementDataServiceUUIDsKey:[Printer.virtualService]]))
+        XCTAssertTrue(Printer.isVirtual([CBAdvertisementDataServiceDataKey:[Printer.virtualService:Data()]]))
+        XCTAssertFalse(Printer.isVirtual([CBAdvertisementDataServiceUUIDsKey:[CBUUID(string:"180A")]]))
+    }
     func testDraftsAreNotMergedByName() throws {
         let rows: [Object] = [["ORDER_NUMBER":"A","RECEIVER_FULLNAME":"An","ORDER_STATUS":-100],
                               ["ORDER_NUMBER":"B","RECEIVER_FULLNAME":"An","ORDER_STATUS":"-100"],

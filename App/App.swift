@@ -100,7 +100,10 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
             return [:]
         default: break
         }
-        guard vtp.account != nil else { throw Notice("Phiên đã hết hạn. Vui lòng đăng nhập lại.") }
+        let localActions = ["preferences","scan","stop","connect","disconnect","test"]
+        guard vtp.account != nil || localActions.contains(action) else {
+            throw Notice("Phiên đã hết hạn. Vui lòng đăng nhập lại.")
+        }
         let paper = Paper(args.string("size"),args.string("dpi"))
         switch action {
         case "preferences":
@@ -116,7 +119,7 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
             let list = try await vtp.drafts(days:days)
             available = Dictionary(uniqueKeysWithValues:list.map { ($0.id,$0) })
             return ["items":list.map(\.item)]
-        case "scan": try await printer.scan()
+        case "scan": try await printer.scan(includeComputers:args.yes("computers"))
         case "stop": printer.stop()
         case "connect": try await printer.connect(args.string("id"))
         case "disconnect": printer.disconnect()

@@ -3,6 +3,10 @@ import CoreBluetooth
 
 @MainActor
 final class Printer: NSObject, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
+    static let virtualService = CBUUID(string:"A7318001-842E-4F73-9D4B-24DE879A7100")
+    static let virtualInput = CBUUID(string:"A7318002-842E-4F73-9D4B-24DE879A7100")
+    private var includeComputers = false
+    private var virtualOnly = Set<UUID>()
     private var central: CBCentralManager!
     private var nearby: [UUID:CBPeripheral] = [:]
     private var names: [UUID:String] = [:]
@@ -16,12 +20,13 @@ final class Printer: NSObject, @preconcurrency CBCentralManagerDelegate, @precon
     var changed: (() -> Void)?
     var ready: Bool { device?.state == .connected && write != nil }
     var state: Object {
-        ["connected":ready, "scanning":scanning, "name":device.flatMap { names[$0.identifier] } ?? "FlashLabel A318BT",
+        ["connected":ready, "scanning":scanning, "virtual":write?.uuid == Self.virtualInput,
+         "name":device.flatMap { names[$0.identifier] } ?? "FlashLabel A318BT",
          "devices":nearby.keys.sorted(by: { $0.uuidString < $1.uuidString }).map {
              ["id":$0.uuidString,"name":names[$0] ?? "Máy in"] }]
     }
 
-    func scan() async throws {
+    func scan(includeComputers: Bool = false) async throws {
         if central == nil { central = CBCentralManager(delegate:self,queue:.main) }
         for _ in 0..<80 where central.state == .unknown || central.state == .resetting {
             try await Task.sleep(nanoseconds:100_000_000)
@@ -33,6 +38,8 @@ final class Printer: NSObject, @preconcurrency CBCentralManagerDelegate, @precon
         failure = nil
         nearby.removeAll()
         names.removeAll()
+        virtualOnly.removeAll()
+        self.includeComputers = includeComputers
         scanning = true
         central.scanForPeripherals(withServices:nil,options:nil)
         changed?()
@@ -79,17 +86,24 @@ final class Printer: NSObject, @preconcurrency CBCentralManagerDelegate, @precon
     }
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String:Any], rssi RSSI: NSNumber) {
-        guard scanning, let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name,
-              !name.isEmpty, advertisementData[CBAdvertisementDataIsConnectable] as? Bool != false else { return }
-        // Only show candidate printers. A connection always requires an explicit tap.
-        guard ["318","flash","label","printer","print","xprinter","4bar","jl-","gprinter","bt-pr","a3-"].contains(where:name.lowercased().contains) else { return }
-        names[peripheral.identifier] = name
+        guard scanning, advertisementData[CBAdvertisementDataIsConnectable] as? Bool != false else { return }
+        let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name ?? ""
+        let isVirtual = Self.isVirtual(advertisementData)
+        let likelyPrinter = ["318","flash","label","printer","print","xprinter","4bar","jl-","gprinter","bt-pr","a3-"].contains(where:name.lowercased().contains)
+        guard isVirtual || (includeComputers && !name.isEmpty) || likelyPrinter else { return }
+        if isVirtual || !likelyPrinter || includeComputers { virtualOnly.insert(peripheral.identifier) }
+        names[peripheral.identifier] = isVirtual ? "Máy in ảo A7" : name
         nearby[peripheral.identifier] = peripheral
         changed?()
     }
+    static func isVirtual(_ ad: [String:Any]) -> Bool {
+        let ids = (ad[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []) +
+                  (ad[CBAdvertisementDataOverflowServiceUUIDsKey] as? [CBUUID] ?? [])
+        return ids.contains(virtualService) || (ad[CBAdvertisementDataServiceDataKey] as? [CBUUID:Data])?[virtualService] != nil
+    }
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard peripheral === device else { return }
-        peripheral.discoverServices(nil)
+        peripheral.discoverServices(virtualOnly.contains(peripheral.identifier) ? [Self.virtualService] : nil)
     }
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         if peripheral === device { failure = "Không kết nối được máy in đã chọn." }
@@ -103,9 +117,12 @@ final class Printer: NSObject, @preconcurrency CBCentralManagerDelegate, @precon
     }
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard peripheral === device else { return }
-        let services = (peripheral.services ?? []).filter { !["1800","1801","180A","180F","FE59"].contains($0.uuid.uuidString) }
+        let virtual = virtualOnly.contains(peripheral.identifier)
+        let services = (peripheral.services ?? []).filter {
+            virtual ? $0.uuid == Self.virtualService : !["1800","1801","180A","180F","FE59"].contains($0.uuid.uuidString)
+        }
         pending = services.count
-        if services.isEmpty { failure = "Máy không cung cấp dịch vụ in Bluetooth LE. Hãy dùng PDF." }
+        if services.isEmpty { failure = virtual ? "Chưa tìm thấy máy in ảo A7 trên thiết bị này." : "Máy không cung cấp dịch vụ in Bluetooth LE. Hãy dùng PDF." }
         for service in services { peripheral.discoverCharacteristics(nil,for:service) }
     }
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
@@ -115,6 +132,16 @@ final class Printer: NSObject, @preconcurrency CBCentralManagerDelegate, @precon
         }
         pending -= 1
         guard pending == 0 else { return }
+        if let input = choices.first(where: { $0.uuid == Self.virtualInput && $0.service?.uuid == Self.virtualService }) {
+            names[peripheral.identifier] = "Máy in ảo A7"
+            write = input
+            changed?()
+            return
+        }
+        if virtualOnly.contains(peripheral.identifier) {
+            failure = "Thiết bị không có kênh in ảo A7."
+            return
+        }
         let priority = ["FF02","FFF2","FFE1","AE01","2AF1","FF01","FFF1","6E400002-B5A3-F393-E0A9-E50E24DCCA9E","49535343-8841-43F4-A8D4-ECBE34729BB3"]
         for id in priority {
             if let c = choices.first(where:{ $0.uuid.uuidString == id }) { write = c; break }

@@ -15,7 +15,7 @@ function icon(name) {
   svg.append(use);
   return svg;
 }
-let items=[], selected=new Set(), device={}, busy=false, user=null, timer, scanTimer, stale=false;
+let items=[], selected=new Set(), device={}, busy=false, user=null, timer, scanTimer, stale=false, computers=false;
 const prefs=()=>({mode:$('mode').value,label:$('label').value,size:$('size').value,dpi:$('dpi').value,days:$('days').value});
 const pdf=()=>$('mode').value==='pdf';
 const fold=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d').trim();
@@ -188,9 +188,12 @@ function updatePrinter(info){
   set('dimensions','A7 · '+prefs().size.replace('x',' × ')+' mm');
   $('connection').classList.toggle('on',live);$('dot').classList.toggle('on',live);
   $('ble').hidden=$('resolution').hidden=pdf();$('pdfHelp').hidden=!pdf();
-  $('scan').hidden=connected;$('forget').hidden=$('test').hidden=!connected;
+  $('scan').hidden=connected;$('scanPC').hidden=connected||!!info.scanning;
+  $('forget').hidden=$('test').hidden=!connected;
   set('scan',info.scanning?'Dừng tìm':'Tìm máy in');
   set('hint',connected?'Đã nối '+name+'. In thử trước khi in nhiều đơn.':info.scanning?'Đang tìm máy in gần đây…':'Bật Bluetooth và máy in. Nếu máy không hỗ trợ BLE hoặc TSPL, hãy chọn Chia sẻ PDF.');
+  if(!connected && computers) set('hint','Chọn Máy in ảo A7 hoặc tên PC đang mở máy in ảo. Chỉ kết nối với dịch vụ in A7.');
+  if(connected && info.virtual) set('hint','Đã nối Máy in ảo A7. Tem sẽ hiện trên màn hình PC.');
   $('devices').replaceChildren();
   if(!connected)for(const d of info.devices||[]){
     const btn=node('button','',d.name+' · '+d.id.slice(-4));
@@ -214,17 +217,28 @@ async function stopScan(){
 for(const id of ['choose','paper','accountPrinter'])$(id).onclick=()=>{
   if(!busy){updatePrinter(device);$('setup').showModal()}
 };
-$('scan').onclick=async()=>{
+async function startScan(pc){
   if(busy)return;
   if(device.scanning)return stopScan();
-  const info=await request('scan');
+  computers=pc;
+  const info=await request('scan',{computers:pc});
   if(info){updatePrinter(info);scanTimer=setTimeout(stopScan,15000)}
+}
+$('scan').onclick=()=>startScan(false);
+$('scanPC').onclick=()=>startScan(true);
+$('tryPrinter').onclick=()=>{
+  if(busy)return;
+  document.activeElement.blur();
+  $('mode').value='bt';
+  updatePrinter(device);
+  $('setup').showModal();
+  if(!device.connected)startScan(false);
 };
 $('forget').onclick=async()=>{const r=await request('disconnect');if(r)updatePrinter(r)};
 $('test').onclick=async()=>{
   if(busy)return;
   $('test').disabled=true;set('test','Đang gửi…');
-  if(await request('test'))note('Đã gửi tem thử. Kiểm tra khổ giấy và chiều in.');
+  if(await request('test'))note(device.virtual?'Đã gửi tem thử. Xem trên màn hình PC.':'Đã gửi tem thử. Kiểm tra khổ giấy và chiều in.');
   $('test').disabled=false;set('test','In thử 1 tem');
 };
 $('mode').onchange=()=>{updatePrinter(device);if(pdf())stopScan()};
