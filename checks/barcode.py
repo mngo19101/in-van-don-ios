@@ -6,9 +6,9 @@ import pymupdf
 from PIL import Image
 import zxingcpp
 
-def verify(folder, expected, w, h, dpi, default=False):
+def verify(folder, expected, w, h, dpi, default=False, report=False):
     dots = 8 if dpi == 203 else 12
-    key = 'A7-' + expected
+    key = 'A7-report' if report else 'A7-' + expected
     payload = (folder / ('A7-test.bin' if default else key+'.bin')).read_bytes()
     header = re.search(br'BITMAP (\d+),(\d+),(\d+),(\d+),0,',payload)
     assert header and payload.startswith(f'SIZE {w} mm,{h} mm'.encode('ascii'))
@@ -27,7 +27,11 @@ def verify(folder, expected, w, h, dpi, default=False):
         paper=zxingcpp.read_barcodes(Image.frombytes('L',(pix.width,pix.height),pix.samples))
         print('PDF ',w,h,dpi,[(c.text,c.rotation) for c in paper])
     for result in [codes,paper]:
-        assert len(result)==1 and result[0].text==expected and result[0].rotation==0
+        if report:
+            assert sorted(c.text for c in result)==sorted([expected,'A7-TEST'])
+            assert all(abs(c.rotation) % 180 == 90 for c in result)
+        else:
+            assert len(result)==1 and result[0].text==expected and result[0].rotation==0
 
 if __name__=='__main__':
     path=Path(sys.argv[1])
@@ -35,4 +39,5 @@ if __name__=='__main__':
     verify(path,'VTP123456789VN',74,105,300)
     verify(path,'12345678901',70,100,203)
     verify(path,'A12345678',75,100,203)
-    print('PASS: all 4 PDF and 4 TSPL barcodes decode to the expected string, size and orientation.')
+    verify(path,'123456789012',74,105,203,report=True)
+    print('PASS: 5 PDF and 5 TSPL labels including both codes on the A7 HTML report.')

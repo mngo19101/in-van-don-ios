@@ -127,10 +127,13 @@ final class ViettelPostTests: XCTestCase {
 
     @MainActor func testRejectWrongOrIncompleteHTML() async throws {
         let html = try report()
+        let missingQR = html.replacingOccurrences(of:#"<img width="56"[^>]*>"#,with:"",options:.regularExpression)
+        let damaged = html.replacingOccurrences(of:#"data:image/png;base64,[^"]+"#,with:"data:image/png;base64,ZA==",options:.regularExpression)
         for (body,id,reason) in [("Link đã hết hạn sử dụng","123456789012","hết hạn"),
                                 (html,"12345678901","in nhầm"),
                                 (html + "<div class='mainPrints'></div>","123456789012","một tem"),
-                                (html.replacingOccurrences(of:"data:image/png",with:"data:invalid"),"123456789012","tải đủ")] {
+                                (missingQR,"123456789012","thiếu mã vạch hoặc mã QR"),
+                                (damaged,"123456789012","tải đủ")] {
             do {
                 _ = try await A7Report.render(body,order:id)
                 XCTFail("Unsafe document was accepted")

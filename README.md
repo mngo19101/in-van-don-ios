@@ -21,7 +21,8 @@ Bản IPA do quy trình build tạo ra chưa ký. Có thể ký và cài bằng 
 
 ## Chọn loại tem
 
-- **Phiếu Viettel Post** là lựa chọn mặc định. Khi bấm In, app yêu cầu PDF A7 cho từng đơn đã chọn và giữ nguyên trạng thái nháp. Nếu tải phiếu thất bại, app dừng và thông báo. App không tự chuyển sang tem nội bộ, duyệt đơn, sửa đơn, hủy đơn hay gọi bưu tá.
+- **Phiếu Viettel Post** là lựa chọn mặc định. Mỗi lần bấm In, app xin phiếu theo lựa chọn **In đơn → 1 liên → In A7** cho từng đơn đã chọn. App nhận cả PDF và trang in HTML của Viettel Post. Với trang HTML, app kiểm tra mã ghi dưới mã vạch, hình mã vạch và hình QR, rồi chỉ lấy phần tem. App xoay phiếu ngang cho vừa cuộn giấy. Nếu tải phiếu thất bại, app dừng và thông báo. App không tự chuyển sang tem nội bộ, duyệt đơn, sửa đơn, hủy đơn hay gọi bưu tá.
+- Để kiểm tra mẫu trước khi dùng giấy, vào **Máy in A7 → Loại tem → Phiếu Viettel Post**, đặt **Cách in → Chia sẻ PDF** và in thử một đơn nháp. Kiểm tra mã vận đơn trên PDF rồi chọn lại **Bluetooth · TSPL** để in tem. Nếu gặp lỗi, ghi lại thông báo và số HTTP nếu có. Không chia sẻ đường dẫn in vì đường dẫn này có thể mở được thông tin người nhận.
 - **Mã nội bộ** là tùy chọn phụ. App tạo tem trên iPhone với tên người nhận, mã đơn nháp, mã vạch Code 128 và dòng nhắc chưa duyệt gửi hàng. Chỉ dùng để phân loại hàng nội bộ.
 - Chế độ **Chia sẻ PDF** gộp một trang mỗi đơn. Chỉ lưu và chia sẻ PDF tại nơi bạn tin cậy vì tệp có thể chứa thông tin người nhận.
 

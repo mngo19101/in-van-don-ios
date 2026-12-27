@@ -23,7 +23,9 @@ final class A7Report: NSObject, WKNavigationDelegate {
         guard !order.isEmpty, html.contains("mainPrints"), html.contains("img-A7") else {
             throw Notice("Liên kết in đã hết hạn hoặc Viettel Post chưa trả phiếu A7. Hãy bấm In lại.")
         }
-        do { return try await A7Report().makePDF(html, order:order) }
+        let renderer = A7Report()
+        defer { withExtendedLifetime(renderer) {} } // WKWebView holds its delegate weakly.
+        do { return try await renderer.makePDF(html, order:order) }
         catch let notice as Notice { throw notice }
         catch { throw Notice("Không dựng được phiếu A7 từ trang in Viettel Post. Hãy thử lại.") }
     }
