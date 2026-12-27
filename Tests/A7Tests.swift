@@ -122,5 +122,12 @@ final class A7Tests: XCTestCase {
           Array.from(selected).join(',');
         """)
         XCTAssertEqual(picked as? String,"a,c")
+        let states = try await view.evaluateJavaScript("""
+          window.eventFromApp('printed',{id:'b'});
+          document.getElementById('search').value='';
+          render();
+          Array.from(document.querySelectorAll('.print-state'),e=>e.textContent).join('|');
+        """)
+        XCTAssertEqual(states as? String,"Chưa in|Đã in|Chưa in")
     }
 }
