@@ -1,6 +1,7 @@
 import Foundation
 import CryptoKit
 import Security
+import WebKit
 
 typealias Object = [String: Any]
 struct Notice: LocalizedError {
@@ -110,6 +111,7 @@ final class ViettelPost {
     private static let printPath = "/api/setting/encryptLinkPrintV2"
     private struct PrintResponseError: Error { let status: Int }
     private var useServerPostage = false
+    private var printAssets: WKWebsiteDataStore?
     private var nonce: String?
     private var key: P256.Signing.PrivateKey?
     private var pending: Object = [:]
@@ -162,6 +164,7 @@ final class ViettelPost {
             req.setValue(refresh, forHTTPHeaderField:"refresh-token")
         } else if address.hasPrefix(sso + "/") { req.setValue("",forHTTPHeaderField:"Token") }
         let (data, response) = try await http.data(for:req)
+        try Task.checkCancellation()
         guard let res = response as? HTTPURLResponse else { throw Notice("Không kết nối được Viettel Post.") }
         let result = (try? JSONSerialization.jsonObject(with:data)) as? Object ?? [:]
         if address.hasPrefix(api + "/"), let value = res.value(forHTTPHeaderField:"X-Token-Nonce"), !value.isEmpty {
@@ -189,6 +192,7 @@ final class ViettelPost {
     func logout() throws {
         try Vault.delete("session")
         account = nil
+        printAssets = nil
         useServerPostage = false
         nonce = nil
         pending = [:]
@@ -333,6 +337,7 @@ final class ViettelPost {
             let data: Data, reply: URLResponse
             do { (data,reply) = try await http.data(for:request) }
             catch { throw Notice("Lỗi mạng khi tải phiếu A7 của Viettel Post.") }
+            try Task.checkCancellation()
             guard let res = reply as? HTTPURLResponse else { break }
             if (300...399).contains(res.statusCode), let location = res.value(forHTTPHeaderField:"Location"),
                let next = URL(string:location,relativeTo:download)?.absoluteURL, Self.validLink(next) { download = next; continue }
@@ -341,7 +346,8 @@ final class ViettelPost {
             if data.starts(with:Data("%PDF-".utf8)) { return data }
             if download.host?.lowercased() == "print.viettelpost.vn", download.path == "/report",
                let html = String(data:data,encoding:.utf8) {
-                return try await A7Report.render(html, order:draft.id)
+                if printAssets == nil { printAssets = .nonPersistent() }
+                return try await A7Report.render(html, order:draft.id, assets:printAssets)
             }
             break
         }

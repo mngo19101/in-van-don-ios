@@ -62,6 +62,9 @@ header h1{flex:1}
 #empty{text-align:center;padding:28px 16px}
 .row{display:flex;align-items:center;gap:4px;min-height:58px;border-radius:14px;padding-right:8px}
 .row .pick{padding:10px;min-height:58px;gap:12px;text-align:left;justify-content:flex-start;flex:1;font-size:15px;overflow-wrap:anywhere}
+.recipient{flex:1;min-width:0}
+.print-state{flex:none;color:#5b5e68;background:#f1f2f5;padding:4px 8px;border-radius:20px;font-size:11px;font-weight:600;white-space:nowrap}
+.print-state.done{color:#09623e;background:#dcf6e9}
 .check{width:24px;height:24px;border:2px solid #8a8e99;border-radius:8px;display:grid;place-items:center;color:white;flex:none}
 .check svg{width:14px;height:14px;stroke-width:3.5;visibility:hidden}
 .single{background:var(--soft);border-radius:12px;color:#b80f2c}

@@ -19,21 +19,21 @@ final class A7Report: NSObject, WKNavigationDelegate {
         decisionHandler(.allow)
     }
 
-    static func render(_ html: String, order: String) async throws -> Data {
+    static func render(_ html: String, order: String, assets: WKWebsiteDataStore? = nil) async throws -> Data {
         guard !order.isEmpty, html.localizedCaseInsensitiveContains("mainPrints") ||
                 html.localizedCaseInsensitiveContains("img-A7") else {
             throw Notice("Liên kết in đã hết hạn hoặc Viettel Post chưa trả phiếu A7. Hãy bấm In lại.")
         }
         let renderer = A7Report()
         defer { withExtendedLifetime(renderer) {} } // WKWebView holds its delegate weakly.
-        do { return try await renderer.makePDF(html, order:order) }
+        do { return try await renderer.makePDF(html, order:order, assets:assets) }
         catch let notice as Notice { throw notice }
         catch { throw Notice("Không dựng được phiếu A7 từ trang in Viettel Post. Hãy thử lại.") }
     }
 
-    private func makePDF(_ html: String, order: String) async throws -> Data {
+    private func makePDF(_ html: String, order: String, assets: WKWebsiteDataStore?) async throws -> Data {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
+        config.websiteDataStore = assets ?? .nonPersistent()
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         config.defaultWebpagePreferences.preferredContentMode = .desktop
         let web = WKWebView(frame:CGRect(x:0,y:0,width:1024,height:600),configuration:config)
@@ -53,8 +53,8 @@ final class A7Report: NSObject, WKNavigationDelegate {
             source = "<!doctype html>" + header + source
         }
         web.loadHTMLString(source,baseURL:base)
-        for _ in 0..<150 {
-            try await Task.sleep(nanoseconds:100_000_000)
+        for _ in 0..<1000 {
+            try await Task.sleep(nanoseconds:15_000_000)
             if opened && !web.isLoading { break }
         }
         guard opened, !web.isLoading else {

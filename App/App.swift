@@ -18,7 +18,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 @MainActor
 final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
     private let vtp = ViettelPost()
+    private lazy var labels = LabelBuffer { [vtp] draft in try await vtp.pdf(draft) }
     private let printer = Printer()
+    private let history = PrintHistory()
     private(set) var web: WKWebView!
     private var available = [String:Draft]()
     private var busy = false
@@ -27,6 +29,10 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        NotificationCenter.default.addObserver(self,selector:#selector(clearPrepared),
+            name:UIApplication.didEnterBackgroundNotification,object:nil)
+        NotificationCenter.default.addObserver(self,selector:#selector(clearPrepared),
+            name:UIApplication.didReceiveMemoryWarningNotification,object:nil)
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.addScriptMessageHandler(self, contentWorld:.page, name:"ios")
@@ -45,6 +51,7 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
         web.loadFileURL(index,allowingReadAccessTo:index.deletingLastPathComponent())
     }
 
+    @objc private func clearPrepared() { labels.clear() }
     override var preferredStatusBarStyle: UIStatusBarStyle { .darkContent }
     func assertLocal(_ url: URL?) -> Bool { url?.isFileURL == true && url?.standardizedFileURL.path == index.standardizedFileURL.path }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -53,6 +60,7 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         cancelled = true
+        labels.clear()
         webView.loadFileURL(index,allowingReadAccessTo:index.deletingLastPathComponent())
     }
     private func emit(_ name: String, _ value: Object) {
@@ -67,6 +75,16 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
         }
         let action = args.string("action")
         if action == "cancel" { cancelled = true; replyHandler([:],nil); return }
+        if action == "prepare" {
+            if !busy && printer.ready && vtp.account != nil && args.string("label") == "official" &&
+                args.string("mode") == "bt" && ["visible","picked"].contains(args.string("prepare")) &&
+                UIApplication.shared.applicationState == .active {
+                let ids = args["ids"] as? [String] ?? []
+                labels.prepare(ids.prefix(12).compactMap { available[$0] })
+            }
+            replyHandler([:],nil)
+            return
+        }
         if busy { replyHandler(["error":"Đang xử lý. Vui lòng đợi."],nil); return }
         busy = true
         Task { @MainActor in
@@ -94,6 +112,7 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
         case "verify": return try await vtp.verify(args.string("code"))
         case "cancelOTP": vtp.cancelOTP(); return [:]
         case "logout":
+            labels.clear()
             try vtp.logout()
             printer.disconnect()
             available.removeAll()
@@ -109,20 +128,30 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
         case "preferences":
             var options: [String:String] = [:]
             let allowed = ["size":["74x105","75x100","70x100"], "dpi":["203","300"],
+                           "prepare":["visible","picked","off"],
                            "days":["7","30","90","180","365"], "mode":["bt","pdf"], "label":["draft","official"]]
             for (k,values) in allowed where values.contains(args.string(k)) { options[k] = args.string(k) }
+            if options["prepare"] != "visible" || options["label"] != "official" || options["mode"] != "bt" {
+                labels.clear()
+            }
             UserDefaults.standard.set(options, forKey:"printOptions")
             return [:]
         case "drafts":
+            labels.clear()
             available.removeAll()
             let days = [7,30,90,180,365].first(where: { String($0) == args.string("days") }) ?? 30
             let list = try await vtp.drafts(days:days)
             available = Dictionary(uniqueKeysWithValues:list.map { ($0.id,$0) })
-            return ["items":list.map(\.item)]
+            let owner = vtp.account?.phone ?? ""
+            return ["items":list.map { draft -> Object in
+                var item = draft.item
+                item["printed"] = history.contains(account:owner,id:draft.id)
+                return item
+            }]
         case "scan": try await printer.scan(includeComputers:args.yes("computers"))
         case "stop": printer.stop()
         case "connect": try await printer.connect(args.string("id"))
-        case "disconnect": printer.disconnect()
+        case "disconnect": labels.clear(); printer.disconnect()
         case "test": try await printer.send(paper.job(paper.testSheet()))
         case "print":
             let orders = try Self.selection(args["ids"] as? [String] ?? [], in:available)
@@ -142,28 +171,38 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
 
     private func send(_ orders: [Draft], paper: Paper, share: Bool, official: Bool) async -> Object {
         cancelled = false
+        let owner = vtp.account?.phone ?? ""
         let combined = PDFDocument()
         var sent = [String]()
         var uncertain = ""
         UIApplication.shared.isIdleTimerDisabled = true
-        defer { UIApplication.shared.isIdleTimerDisabled = false }
+        defer {
+            labels.pause()
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
         do {
             if !share && !printer.ready { throw Notice("Hãy kết nối máy in Bluetooth trước khi gửi.") }
             for (i,draft) in orders.enumerated() {
                 if cancelled { break }
                 emit("progress",["name":draft.name,"index":i+1,"total":orders.count])
                 let file: Data
-                if official { file = try await vtp.pdf(draft) }
+                if official { file = try await labels.take(draft) }
                 else { file = try paper.draftLabel(draft) }
                 if cancelled { break }
                 if share {
                     try paper.append(file,to:combined)
                 } else {
                     let data = try paper.job(file)
+                    if official && i+1 < orders.count {
+                        labels.prepare([orders[i+1]])
+                    }
+                    emit("progress",["name":draft.name,"index":i+1,"total":orders.count,"sending":true])
                     uncertain = draft.id
                     try await printer.send(data)
                     uncertain = ""
                     sent.append(draft.id)
+                    history.mark(account:owner,id:draft.id)
+                    emit("printed",["id":draft.id])
                 }
             }
             if cancelled && sent.count != orders.count { return ["sent":sent, "notice":"Đã dừng theo yêu cầu."] }

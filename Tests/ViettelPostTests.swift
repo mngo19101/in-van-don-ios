@@ -219,6 +219,11 @@ final class ViettelPostTests: XCTestCase {
                 let folder = try FileManager.default.url(for:.documentDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
                 try XCTUnwrap(combined.dataRepresentation()).write(to:folder.appendingPathComponent("A7-report.pdf"))
                 try job.write(to:folder.appendingPathComponent("A7-report.bin"))
+                let frames = try PreviewPackets.frames(job,mtu:180)
+                XCTAssertLessThan(frames.count,100)
+                let sample = frames.map { $0.base64EncodedString() }.joined(separator:"\n")
+                try Data(sample.utf8).write(to:folder.appendingPathComponent("A7-fast.txt"))
+                print("A7 PACKETS \(frames.count) vs \((job.count+179)/180)")
             }
         }
         XCTAssertEqual(combined.pageCount,2)

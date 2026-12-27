@@ -16,8 +16,29 @@ function icon(name) {
   return svg;
 }
 let items=[], selected=new Set(), device={}, busy=false, user=null, timer, scanTimer, stale=false, computers=false;
-const prefs=()=>({mode:$('mode').value,label:$('label').value,size:$('size').value,dpi:$('dpi').value,days:$('days').value});
+const prefs=()=>({mode:$('mode').value,label:$('label').value,size:$('size').value,dpi:$('dpi').value,days:$('days').value,prepare:$('prepare').value});
 const pdf=()=>$('mode').value==='pdf';
+let warmTimer;
+const onscreen=new Set();
+function scheduleWarm(){
+  clearTimeout(warmTimer);
+  warmTimer=setTimeout(()=>{
+    const p=prefs();
+    if(!user||busy||document.hidden||$('orders').hidden||$('setup').open||!device.connected||
+       p.mode!=='bt'||p.label!=='official'||p.prepare==='off')return;
+    const ids=new Set(selected);
+    if(p.prepare==='visible') for(const row of onscreen)if(row.isConnected)ids.add(row.dataset.order);
+    native('prepare',{ids:Array.from(ids).slice(0,12)}).catch(()=>{});
+  },140);
+}
+const observer=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+    if(entry.isIntersecting && entry.target.isConnected)onscreen.add(entry.target);
+    else onscreen.delete(entry.target);
+  }
+  scheduleWarm();
+},{root:$('scroll')});
+document.addEventListener('visibilitychange',scheduleWarm);
 const fold=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d').trim();
 const visible=()=>items.filter(d=>fold(d.name).includes(fold($('search').value)));
 function page(id){
@@ -25,6 +46,7 @@ function page(id){
   document.querySelectorAll('main .page').forEach(n=>{n.hidden=n.id!==id});
   $(id).scrollTop=0;
   $('toast').hidden=true;
+  scheduleWarm();
 }
 function note(text) {
   const toast=$('toast');
@@ -77,12 +99,19 @@ function fillTools(){
   if(selected.size) $('batch').append(icon('printer'),(pdf()?'Xuất PDF ':'In ')+selected.size+' đơn');
   else set('batch','Chọn đơn để in');
 }
+function paintStatus(badge,printed) {
+  badge.textContent=printed?'Đã in':'Chưa in';
+  badge.classList.toggle('done',!!printed);
+}
 function render(empty) {
   const matches=visible(), frag=document.createDocumentFragment();
+  observer.disconnect();onscreen.clear();
   for(const d of matches) {
     const row=node('div','row'), pick=node('button','pick'),box=node('span','check'),single=node('button','icon single');
     box.append(icon('check'));
-    pick.append(box,node('span','',d.name));
+    const badge=node('span','print-state');
+    paintStatus(badge,d.printed);
+    pick.append(box,node('span','recipient',d.name),badge);
     const paint=()=>{
       row.classList.toggle('picked',selected.has(d.id));
       pick.setAttribute('aria-pressed',String(selected.has(d.id)));
@@ -90,13 +119,15 @@ function render(empty) {
     pick.onclick=()=>{
       if(busy) return;
       if(selected.has(d.id)) selected.delete(d.id); else selected.add(d.id);
-      paint(); fillTools();
+      paint(); fillTools(); scheduleWarm();
     };
     paint();
     single.setAttribute('aria-label','In đơn của '+d.name);
     single.append(icon('printer'));
     single.onclick=()=>print([d]);
+    row.dataset.order=d.id;
     row.append(pick,single); frag.append(row);
+    observer.observe(row);
   }
   $('list').replaceChildren(frag);
   $('empty').hidden=!!matches.length;
@@ -188,12 +219,15 @@ function updatePrinter(info){
   set('dimensions','A7 · '+prefs().size.replace('x',' × ')+' mm');
   $('connection').classList.toggle('on',live);$('dot').classList.toggle('on',live);
   $('ble').hidden=$('resolution').hidden=pdf();$('pdfHelp').hidden=!pdf();
+  $('prefetchRow').hidden=pdf()||!official;
   $('scan').hidden=connected;$('scanPC').hidden=connected||!!info.scanning;
   $('forget').hidden=$('test').hidden=!connected;
   set('scan',info.scanning?'Dừng tìm':'Tìm máy in');
   set('hint',connected?'Đã nối '+name+'. In thử trước khi in nhiều đơn.':info.scanning?'Đang tìm máy in gần đây…':'Bật Bluetooth và máy in. Nếu máy không hỗ trợ BLE hoặc TSPL, hãy chọn Chia sẻ PDF.');
   if(!connected && computers) set('hint','Chọn Máy in ảo A7 hoặc tên PC đang mở máy in ảo. Chỉ kết nối với dịch vụ in A7.');
-  if(connected && info.virtual) set('hint','Đã nối Máy in ảo A7. Tem sẽ hiện trên màn hình PC.');
+  if(connected && info.virtual) set('hint',info.fast?'Đã nối máy in ảo tốc độ cao. Tem sẽ hiện trên PC.':'Đã nối máy in ảo bản cũ. Mở bản Nhanh trên PC để gửi nhanh hơn.');
+  if(official&&!pdf()&&$('prepare').value!=='off')set('labelHelp','App lấy trước phiếu A7 và giữ tối đa 60 giây trên iPhone. Chỉ gửi tới máy in khi bạn bấm In.');
+  scheduleWarm();
   $('devices').replaceChildren();
   if(!connected)for(const d of info.devices||[]){
     const btn=node('button','',d.name+' · '+d.id.slice(-4));
@@ -244,11 +278,13 @@ $('test').onclick=async()=>{
 $('mode').onchange=()=>{updatePrinter(device);if(pdf())stopScan()};
 $('size').onchange=()=>updatePrinter(device);
 $('label').onchange=()=>updatePrinter(device);
+$('prepare').onchange=()=>updatePrinter(device);
 async function dismiss(d){
   if(busy||d.id==='progress')return;
   if(d.id==='setup'){await stopScan();await request('preferences')}
   if(d.id==='otp'){await request('cancelOTP');clearLogin()}
   d.close();
+  scheduleWarm();
 }
 for(const btn of document.querySelectorAll('.close'))btn.onclick=()=>dismiss(btn.closest('dialog'));
 for(const d of document.querySelectorAll('dialog'))d.oncancel=e=>{e.preventDefault();dismiss(d)};
@@ -265,21 +301,24 @@ async function print(list){
   set('active',$('label').value==='official'?'Đang lấy tem Viettel Post…':'Đang tạo tem mã nháp…');
   $('progressBar').max=list.length;$('progressBar').value=0;
   $('progress').showModal();
+  const begin=performance.now();
   const reply=await request('print',{ids:list.map(d=>d.id)});
+  const seconds=((performance.now()-begin)/1000).toFixed(1).replace('.',',');
   $('progress').close();
   if(!reply||!user)return;
   const sent=new Set(reply.sent);
+  if(!viaPDF) for(const draft of list)if(sent.has(draft.id))draft.printed=true;
   sent.forEach(id=>selected.delete(id));
   if(reply.uncertain)selected.delete(reply.uncertain);
   render();
   const all=sent.size===list.length;
   set('title',all?(viaPDF?'Đã chia sẻ PDF':'Đã gửi lệnh in'):(sent.size?'Đã gửi '+sent.size+'/'+list.length+' đơn':'Chưa hoàn tất'));
   $('sentImage').hidden=!all;
-  set('summary',all?list.length+' đơn · '+(viaPDF?'PDF':device.name)+' · A7':'Kiểm tra các đơn bên dưới');
+  set('summary',all?list.length+' đơn · '+(viaPDF?'PDF':device.name)+' · A7'+(viaPDF?'':' · '+seconds+' s'):'Kiểm tra các đơn bên dưới');
   set('notice',(reply.notice||'')+(reply.uncertain?' Kiểm tra tem đang gửi trước khi in lại.':''));
   $('outcomes').replaceChildren(...list.map(d=>{
     const li=node('li','',d.name);
-    li.append(node('span','',sent.has(d.id)?(viaPDF?'Đã chia sẻ':'Đã gửi'):d.id===reply.uncertain?'Cần kiểm tra':'Chưa gửi'));
+    li.append(node('span','',sent.has(d.id)?(viaPDF?'Đã chia sẻ':'Đã in'):d.id===reply.uncertain?'Cần kiểm tra':'Chưa gửi'));
     return li;
   }));
   $('outcomes').parentElement.scrollTop=0;
@@ -287,7 +326,14 @@ async function print(list){
 }
 window.eventFromApp=(key,value)=>{
   if(key==='bluetooth') updatePrinter(value);
+  if(key==='printed'){
+    const draft=items.find(d=>d.id===value.id);
+    if(draft)draft.printed=true;
+    const row=Array.from($('list').children).find(el=>el.dataset.order===value.id);
+    if(row)paintStatus(row.querySelector('.print-state'),true);
+  }
   if(key==='progress'){
+    if(!pdf())set('process',value.sending?'Đang gửi qua Bluetooth':'Đang chuẩn bị tem');
     set('active',value.index+'/'+value.total+' · '+value.name);
     $('progressBar').value=value.index;
   }
