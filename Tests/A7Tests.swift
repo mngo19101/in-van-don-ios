@@ -95,7 +95,7 @@ final class A7Tests: XCTestCase {
           const title = document.querySelector('#login h1').textContent;
           const loaded = document.getElementById('sentImage').naturalWidth > 0;
           const styled = getComputedStyle(document.querySelector('.hero')).backgroundColor;
-          return [title, !!answer.printer, loaded, styled].join('|');
+          return [title, !!answer.printer, loaded, styled, document.getElementById('label').value].join('|');
         """
         let status: String = try await withCheckedThrowingContinuation { continuation in
             view.callAsyncJavaScript(body,arguments:[:],in:nil,in:.page) { result in
@@ -105,7 +105,7 @@ final class A7Tests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(status,"In vận đơn|true|true|rgb(200, 16, 46)")
+        XCTAssertEqual(status,"In vận đơn|true|true|rgb(200, 16, 46)|official")
         let picked = try await view.evaluateJavaScript("""
           items = [{id:'a',name:'Nguyễn An'},{id:'b',name:'Nguyễn An'},{id:'c',name:'Lê Hà'}];
           render();

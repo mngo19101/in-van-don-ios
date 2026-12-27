@@ -123,7 +123,7 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
         case "test": try await printer.send(paper.job(paper.testSheet()))
         case "print":
             let orders = try Self.selection(args["ids"] as? [String] ?? [], in:available)
-            return await send(orders,paper:paper,share:args.string("mode") == "pdf",official:args.string("label") == "official")
+            return await send(orders,paper:paper,share:args.string("mode") == "pdf",official:args.string("label") != "draft")
         default: throw Notice("Thao tác không hợp lệ.")
         }
         return printer.state

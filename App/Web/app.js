@@ -182,8 +182,8 @@ function updatePrinter(info){
   const status=pdf()?'Chia sẻ PDF':connected?'Đã kết nối':'Chạm để kết nối';
   const name=pdf()?'PDF · FlashLabel':info.name||'FlashLabel A318BT';
   const official=$('label').value==='official';
-  set('machine',name);set('state',status+(official?' · Phiếu A7':' · Mã nháp A7'));
-  set('labelHelp',official?'Chỉ lấy phiếu khi Viettel Post cho phép. App không duyệt đơn.':'Tem gồm tên và mã vạch của đơn nháp, dùng để phân loại hàng.');
+  set('machine',name);set('state',status+(official?' · Khổ A7':' · Mã nội bộ A7'));
+  set('labelHelp',official?'Lấy phiếu A7 trực tiếp từ Viettel Post và giữ nguyên đơn nháp.':'Tem gồm tên và mã vạch của đơn nháp, dùng để phân loại hàng.');
   set('accountName',name);set('connection',status);
   set('dimensions','A7 · '+prefs().size.replace('x',' × ')+' mm');
   $('connection').classList.toggle('on',live);$('dot').classList.toggle('on',live);

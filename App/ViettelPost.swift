@@ -111,11 +111,12 @@ final class ViettelPost {
     private var key: P256.Signing.PrivateKey?
     private var pending: Object = [:]
     private(set) var account: SessionAccount?
-    private let http = URLSession(configuration:.ephemeral, delegate:NoRedirect(), delegateQueue:nil)
+    private let http: URLSession
     private let device: String
     private let deviceToken: String
 
-    init() {
+    init(configuration: URLSessionConfiguration = .ephemeral) {
+        http = URLSession(configuration:configuration, delegate:NoRedirect(), delegateQueue:nil)
         let prefs = UserDefaults.standard
         device = prefs.string(forKey:"device") ?? String(Int(Date().timeIntervalSince1970*1000), radix:36) + UUID().uuidString.prefix(8).lowercased()
         deviceToken = prefs.string(forKey:"deviceToken") ?? UUID().uuidString.lowercased()
