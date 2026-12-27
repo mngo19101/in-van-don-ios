@@ -137,16 +137,44 @@ final class ViettelPostTests: XCTestCase {
         }
     }
 
+    @MainActor func testA7IsolatedFromDesktopPageAndEmptySlots() async throws {
+        let html = try report()
+        let page = try XCTUnwrap(html.range(of:"<div class=\"page\">"))
+        let script = try XCTUnwrap(html.range(of:"<script>"))
+        let original = String(html[page.lowerBound..<script.lowerBound])
+        let blank = "<div class='mainPrints'></div>"
+        let paper = Paper("74x105","203")
+        for wrapper in [
+            "<div style='display:flex;width:2000px;justify-content:center'>\(original)</div>",
+            "<div style='zoom:.83;transform:translate(1200px,900px)'>\(original)</div>",
+            blank + original + blank,
+            original + original
+        ] {
+            let body = html.replacingOccurrences(of:original,with:wrapper)
+            let bytes = try await A7Report.render(body,order:"123456789012")
+            let rect = try paper.validPage(bytes).getBoxRect(.cropBox)
+            XCTAssertEqual(rect.width/rect.height,1.39,accuracy:0.02)
+            XCTAssertGreaterThan(try paper.job(bytes).count,50000)
+        }
+    }
+
     @MainActor func testRejectWrongOrIncompleteHTML() async throws {
         let html = try report()
         let missingQR = html.replacingOccurrences(of:#"<img width="56"[^>]*>"#,with:"",options:.regularExpression)
         let damaged = html.replacingOccurrences(of:#"data:image/png;base64,[^"]+"#,with:"data:image/png;base64,ZA==",options:.regularExpression)
+        let another = html.replacingOccurrences(of:"123456789012",with:"123456789013")
+        let differentContents = html.replacingOccurrences(of:"Người nhận thử",with:"Khách thử khác")
+        let clipped = html.replacingOccurrences(of:"right:10px;top:180px",with:"right:-40px;top:180px")
         for (body,id,reason) in [("Link đã hết hạn sử dụng","123456789012","hết hạn"),
                                 (html,"12345678901","in nhầm"),
                                 (html.replacingOccurrences(of:"123456&#8203;789012",with:"123456789011"),"123456789012","in nhầm"),
                                 (html.replacingOccurrences(of:"123456789012",with:"123456789013"),"123456789012","in nhầm"),
                                 (html.replacingOccurrences(of:"123456&#8203;789012",with:"123456789012-2"),"123456789012","in nhầm"),
-                                (html + "<div class='mainPrints'></div>","123456789012","một tem"),
+                                (html + another,"123456789012","nhiều phiếu"),
+                                (html + differentContents,"123456789012","nhiều phiếu"),
+                                (html.replacingOccurrences(of:"img-A7",with:"img-A6"),"123456789012","mẫu A7"),
+                                (clipped,"123456789012","bị cắt"),
+                                ("<div class='mainPrints'></div>","123456789012","chưa có nội dung"),
                                 (missingQR,"123456789012","thiếu mã vạch hoặc mã QR"),
                                 (damaged,"123456789012","tải đủ")] {
             do {
@@ -164,7 +192,9 @@ final class ViettelPostTests: XCTestCase {
         defer { try? api.logout() }
         let paper = Paper("74x105","203")
         Fixture.page = paper.testSheet()
-        Fixture.report = Data(try report().utf8)
+        let desktop = try report().replacingOccurrences(of:"<body>",with:"<body><div style='zoom:.85;transform:translateX(1300px)'><div class='mainPrints'></div>")
+                                  .replacingOccurrences(of:"</body>",with:"</div></body>")
+        Fixture.report = Data(desktop.utf8)
         Fixture.ids = []
         Fixture.queries = []
         Fixture.paths = []
