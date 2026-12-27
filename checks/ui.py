@@ -1,6 +1,6 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
-import http.server,threading,functools
+import http.server,threading,functools,sys
 class Quiet(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*a): pass
 root=Path("App/Web")
@@ -11,18 +11,24 @@ mock="""
 window.names=['Nguyễn Thị Mai','Trần Minh Anh','Lê Thanh Hà','Phạm Ngọc Linh','Hoàng Gia Hân','Võ Thu Trang','Đỗ Quỳnh Chi'];
 window.bluetooth={name:'FlashLabel A318BT',connected:true};
 window.calls=[];
+window.printed=new Set();
 window.webkit={messageHandlers:{ios:{async postMessage(x){
  const a=x.action;
  calls.push(a);
  if (a==='boot')return {printer:bluetooth};
  if(a==='login')return {otp:true,email:true};
  if(a==='verify')return {phone:'0900 000 000',name:'Shop mẫu'};
- if(a==='drafts')return {items:names.map((name,i)=>({id:String(i),name}))};
+ if(a==='drafts')return {items:names.map((name,i)=>({id:String(i),name,printed:printed.has(String(i))}))};
+ if(a==='prepare')window.warmed=x.ids;
  if(a==='print'){
   window.lastLabel=x.label;
   window.lastPrint=x.ids;
   window.eventFromApp('progress',{name:'Đơn một',index:1,total:x.ids.length});
   await new Promise(r=>setTimeout(r,130));
+  if(window.cancelled)return {notice:'Đã dừng',sent:[]};
+  if(x.mode==='bt')for(const id of (window.fail?x.ids.slice(0,1):x.ids)){
+   printed.add(id);window.eventFromApp('printed',{id});
+  }
   if(window.fail)return {notice:'Mất kết nối',sent:x.ids.slice(0,1),uncertain:x.ids[1]};
   return {sent:x.ids,shared:x.mode==='pdf'};
  }
@@ -32,10 +38,11 @@ window.webkit={messageHandlers:{ios:{async postMessage(x){
  return {};
 }}}};
 """
+webkit='--webkit' in sys.argv
 out=Path('.work/check')
 out.mkdir(parents=True,exist_ok=True)
 with sync_playwright() as pw:
- b=pw.chromium.launch()
+ b=(pw.webkit if webkit else pw.chromium).launch()
  p=b.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
  p.set_default_timeout(4200)
  errors=[]
@@ -46,7 +53,8 @@ with sync_playwright() as pw:
  p.evaluate('document.fonts.ready')
  def snap(n):
   p.wait_for_timeout(100)
-  p.screenshot(path=out/(n+'.png'))
+  # WebKit injects an inline style for screenshots, blocked by the app's CSP.
+  if not webkit:p.screenshot(path=out/(n+'.png'))
  def click(sel): p.locator(sel).first.click()
  def fill(i,t):p.locator('#'+i).fill(t)
  def check(i,s): assert s in p.locator('#'+i).inner_text(),(i,s,p.locator('#'+i).inner_text())
@@ -63,7 +71,16 @@ with sync_playwright() as pw:
  click('#eye');assert p.locator('#password').get_attribute('type')=='text'
  click('#sign');wait('otp');click('#sms');fill('code','000000');click('#verify')
  wait('orders');assert p.locator('.row').count()==7
+ p.wait_for_timeout(360);assert p.evaluate("window.warmed?.length>0")
+ def done(): return p.locator('.print-state.done').count()
+ assert done()==0 and p.locator('.print-state').all_text_contents()==['Chưa in']*7
  assert p.locator('#batch').is_disabled()
+ click('#choose');p.select_option('#prepare','off');click('#setup .close')
+ p.evaluate('window.warmed=null');click('.pick')
+ p.wait_for_timeout(320);assert p.evaluate('window.warmed') is None
+ click('#choose');p.select_option('#prepare','picked');click('#setup .close')
+ p.wait_for_timeout(320);assert p.evaluate('window.warmed')==['0'] and done()==0
+ click('.pick');click('#choose');p.select_option('#prepare','visible');click('#setup .close')
  click('.pick');fill('search','le thanh ha');click('.pick');fill('search','HAN');click('#toggleAll');fill('search','')
  check('count','3/7');check('batch','In 3 đơn')
  p.locator('#search').blur();snap('orders');dims()
@@ -72,12 +89,20 @@ with sync_playwright() as pw:
  assert p.evaluate('window.lastLabel')=='official'
  check('summary','3 đơn');check('title','Đã gửi lệnh in')
  snap('result');dims()
- click('#result .back');click('#toggleAll');check('batch','In 7')
+ click('#result .back')
+ assert done()==3 and p.locator('.print-state').all_text_contents()==['Đã in','Chưa in','Đã in','Chưa in','Đã in','Chưa in','Chưa in']
+ snap('statuses')
+ click('#reload');p.locator('.print-state.done').first.wait_for();assert done()==3
+ click('#toggleAll');check('batch','In 7')
  click('.single');wait('result');assert p.evaluate('window.lastPrint')==['0']
  click('#result .back');check('count','6/7')
  p.evaluate('window.fail=true')
  click('#batch');wait('result');check('title','1/6');check('outcomes','Cần kiểm tra')
  click('#result .back');check('count','4/7')
+ assert done()==4 and p.locator('.print-state').nth(3).inner_text()=='Chưa in'
+ p.evaluate('window.cancelled=true')
+ click('#batch');wait('result');click('#result .back');assert done()==4
+ p.evaluate('window.cancelled=false')
  click('#settings');snap('account');dims()
  click('#exit');snap('logout');click('#logout .close')
  click('#accountPrinter');snap('setup');click('#forget');click('#scan');click('#devices button');click('#setup .close')
@@ -85,15 +110,21 @@ with sync_playwright() as pw:
  p.evaluate('window.fail=false');check('batch','Xuất PDF 4')
  click('#batch');wait('result');check('title','Đã chia sẻ PDF')
  click('#result .back')
- p.evaluate("""window.names=['Trần Ái','Trần Ái','Đặng Nguyễn Trường Giang Minh Siêu Dài Không Vừa Một Dòng','<b>Test</b>']""")
+ assert done()==4
+ p.evaluate("""window.printed.clear();window.names=['Trần Ái','Trần Ái','Đặng Nguyễn Trường Giang Minh Siêu Dài Không Vừa Một Dòng','<b>Test</b>']""")
  click('#reload');fill('search','tran ai');click('#toggleAll');check('count','2/4')
+ assert done()==0
+ fill('search','sieu dai')
+ p.evaluate("window.eventFromApp('printed',{id:'1'})")
  fill('search','');assert p.locator('.row b').count()==0
+ assert p.locator('.print-state').all_text_contents()==['Chưa in','Đã in','Chưa in','Chưa in']
  for w,h in [(320,568),(375,667),(393,852),(430,932)]:
   p.set_viewport_size(dict(width=w,height=h));dims()
+  assert p.evaluate("[...document.querySelectorAll('.row')].every(r=>r.scrollWidth<=r.clientWidth+1)")
  click('#settings');click('#exit');click('#confirm');wait('login');assert p.locator('.row').count()==0
  assert p.input_value('#password')==''
  print('Errors',errors)
  assert not errors
- print("PASS: login, OTP, search, selection across filters, BLE setup, print, batch, partial disconnect, PDF, duplicate names, escaping, logout.")
+ print("PASS: login, OTP, selection across filters, label preparation, Bluetooth history, reload, batch, partial disconnect, cancel, PDF, duplicate names, escaping, logout.")
  b.close()
 server.shutdown()

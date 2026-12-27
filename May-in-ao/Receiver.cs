@@ -8,11 +8,11 @@ using Windows.Storage.Streams;
 
 namespace A7Preview {
     sealed class Receiver : IDisposable {
-        public static readonly Guid Service = new Guid("A7318001-842E-4F73-9D4B-24DE879A7100");
-        public static readonly Guid Input = new Guid("A7318002-842E-4F73-9D4B-24DE879A7100");
+        public static readonly Guid Service = new Guid("A7318011-842E-4F73-9D4B-24DE879A7100");
+        public static readonly Guid Input = new Guid("A7318012-842E-4F73-9D4B-24DE879A7100");
         GattServiceProvider provider;
         GattLocalCharacteristic input;
-        readonly Decoder decode = new Decoder();
+        readonly FastFrames frames = new FastFrames();
         readonly object sync = new object();
         string source;
         volatile bool disposed;
@@ -37,10 +37,10 @@ namespace A7Preview {
             if(created.Error!=BluetoothError.Success) throw new Exception("Không tạo được dịch vụ BLE. "+created.Error);
             if(disposed) return;
             provider=created.ServiceProvider;
-            // Each iOS chunk is acknowledged before the next write to keep order intact.
+            // Only acknowledge the final frame once a complete, verified label is ready.
             var options = new GattLocalCharacteristicParameters {
-                CharacteristicProperties=GattCharacteristicProperties.Write,
-                WriteProtectionLevel=GattProtectionLevel.Plain, UserDescription="A7 TSPL input"
+                CharacteristicProperties=GattCharacteristicProperties.Write | GattCharacteristicProperties.WriteWithoutResponse,
+                WriteProtectionLevel=GattProtectionLevel.Plain, UserDescription="A7 Fast input"
             };
             var c = await provider.Service.CreateCharacteristicAsync(Input,options);
             if(c.Error!=BluetoothError.Success) throw new Exception("Không tạo được kênh in. "+c.Error);
@@ -61,27 +61,47 @@ namespace A7Preview {
             try {
                 request=await args.GetRequestAsync();
                 if(request==null) return;
-                if(disposed || request.Offset!=0 || request.Value.Length>512) {
-                    request.RespondWithProtocolError(0x0d);return;
-                }
+                bool confirm=request.Option==GattWriteOption.WriteWithResponse;
+                if(disposed || request.Offset!=0 || request.Value.Length>512)
+                    throw new InvalidDataException("Gói dữ liệu không hợp lệ.");
                 byte[] bytes=new byte[(int)request.Value.Length];
                 using(var r=DataReader.FromBuffer(request.Value)) {r.ReadBytes(bytes);}
                 string device=args.Session.DeviceId.Id;
+                bool final;
+                uint job;
                 lock(sync) {
                     var now=DateTime.UtcNow;
-                    if(source!=device && decode.Count>0 && (now-last).TotalSeconds<15) {
-                        request.RespondWithProtocolError(0x0e); return;
-                    }
-                    if(source!=device || (now-last).TotalSeconds>=15) decode.Reset();
+                    if(disposed) throw new ObjectDisposedException("BLE");
+                    if(source!=device && frames.Count>0 && (now-last).TotalSeconds<15)
+                        throw new InvalidDataException("Đang nhận tem từ thiết bị khác.");
+                    if(source!=device || (now-last).TotalSeconds>=15) frames.Reset();
                     source=device;
                     last=now;
                     Interlocked.Increment(ref Packets);
-                    try {decode.Feed(bytes,Received);}
-                    finally {Count=decode.Count;Total=decode.Total;}
+                    final=frames.Add(bytes);
+                    job=frames.Id;
+                    Count=frames.Count;Total=frames.Total;
                 }
-                if(request.Option==GattWriteOption.WriteWithResponse) request.Respond();
+                if(final) {
+                    try {
+                        if(!confirm) throw new InvalidDataException("Thiếu yêu cầu xác nhận tem.");
+                        for(int i=0;i<100;i++) {
+                            lock(sync) {if(disposed || frames.Id!=job || frames.Complete) break;}
+                            await Task.Delay(10);
+                        }
+                        lock(sync) {
+                            if(disposed || source!=device || frames.Id!=job) throw new InvalidDataException("Đã ngắt kết nối.");
+                            Received(FastFrames.Page(frames.Finish()));
+                        }
+                    } finally {
+                        lock(sync) {
+                            if(source==device && frames.Id==job) {frames.Reset(); Count=Total=0;}
+                        }
+                    }
+                }
+                if(confirm) request.Respond();
             } catch(Exception e) {
-                try { if(request!=null) request.RespondWithProtocolError(0x0e); } catch {}
+                try { if(request!=null && request.Option==GattWriteOption.WriteWithResponse) request.RespondWithProtocolError(0x0e); } catch {}
                 if(!disposed) Error(e is InvalidDataException ? e.Message : "Kết nối bị gián đoạn. Thử ngắt rồi kết nối lại.");
             } finally { pending.Complete(); }
         }
@@ -92,7 +112,7 @@ namespace A7Preview {
                 provider.AdvertisementStatusChanged-=Change;
                 try {provider.StopAdvertising();} catch {}
             }
-            lock(sync){decode.Reset();source=null;}
+            lock(sync){frames.Reset();source=null;}
         }
     }
 }

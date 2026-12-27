@@ -20,23 +20,23 @@ namespace A7Preview {
         readonly Button save,clear;
         readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
         readonly DateTime opened=DateTime.UtcNow;
-        readonly string statusFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"A7Preview","status.txt");
+        readonly string statusFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"A7PreviewFast","status.txt");
         int serial;
         string lastStatus="", lastWrite="", problem="";
         DateTime lastError=DateTime.MinValue;
-        bool closing,starting=true;
+        bool closing,starting=true,waitingForLegacy;
         readonly bool artwork;
         [STAThread]
         static int Main(string[] args) {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if(args.Length==3 && args[0]=="--check") {
-                try {Decoder.Check(args[1],args[2]);return 0;}
+                try {Decoder.Check(args[1],args[2]);FastFrames.Check(args[1],args[2]);return 0;}
                 catch(Exception e){Directory.CreateDirectory(args[2]);File.WriteAllText(Path.Combine(args[2],"failure.txt"),e.ToString());return 2;}
             }
             bool preview=args.Length==2 && args[0]=="--layout";
             bool first;
-            using(var mutex=new Mutex(true,preview ? @"Local\A7PreviewQA" : @"Local\A7PreviewBLE",out first)) {
+            using(var mutex=new Mutex(true,preview ? @"Local\A7PreviewFastQA" : @"Local\A7PreviewFastBLE",out first)) {
                 if(!first) return 0;
                 Application.Run(new MainWindow(preview,preview ? args[1] : ""));
             }
@@ -56,7 +56,7 @@ namespace A7Preview {
         }
         public MainWindow(bool preview,string layoutPath) {
             artwork=preview;
-            Text="Máy in ảo A7  |  In vận đơn";
+            Text="Máy in ảo A7 · Nhanh  |  In vận đơn";
             StartPosition=FormStartPosition.CenterScreen;
             AutoScaleMode=AutoScaleMode.None;
             BackColor=Paper; ClientSize=new Size(860,620);
@@ -70,13 +70,13 @@ namespace A7Preview {
             deck.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom;
             deck.BackColor=Paper;Controls.Add(deck);
             Txt(sidebar,"IN VẬN ĐƠN    /    BLUETOOTH LE",24,21,288,24,13,Red,true);
-            heading=Txt(sidebar,"Máy in ảo A7",23,48,290,48,31,Ink,true);
+            heading=Txt(sidebar,"Máy in ảo A7 · Nhanh",23,48,290,48,26,Ink,true);
             state=Txt(sidebar,"Đang mở Bluetooth…",25,97,289,29,16,Muted,true);
             Txt(sidebar,"Tên máy tính    "+Environment.MachineName,25,128,289,25,14,Muted,false);
             var instructions=new Panel{BackColor=Paper};
             instructions.SetBounds(24,171,287,146);sidebar.Controls.Add(instructions);
-            Txt(instructions,"Trên iPhone  ·  Bản 1.0.1",13,9,261,27,15,Ink,true);
-            Txt(instructions,"1.  Chạm In thử qua Bluetooth.\n2.  Chọn Máy in ảo A7.\n3.  Bấm In thử 1 tem.",13,36,266,75,15,Ink,false);
+            Txt(instructions,"Trên iPhone  ·  Bản 1.0.5",13,9,261,27,15,Ink,true);
+            Txt(instructions,"1.  Chạm In thử qua Bluetooth.\n2.  Chọn Máy in ảo A7 · Nhanh.\n3.  Bấm In thử 1 tem.",13,36,266,75,15,Ink,false);
             Txt(instructions,"Chưa thấy? Chọn Tìm máy in ảo trên PC.",13,110,268,26,13,Muted,false);
             count=Txt(sidebar,"Tem đã nhận  ·  0",24,330,288,31,16,Ink,true);
             history.SetBounds(24,369,287,132);
@@ -121,13 +121,35 @@ namespace A7Preview {
                     Close();return;
                 }
                 timer.Start();
-                try {await ble.Start();} catch(Exception ex) {Change("Error");problem=ex.Message;lastError=DateTime.UtcNow;}
+                try {
+                    if(LegacyOpen()) {
+                        waitingForLegacy=true;
+                        state.Text="●  Chờ tắt máy in ảo cũ";
+                        emptyTitle.Text="Máy in ảo cũ đang mở";
+                        emptyCopy.Text="Lưu các tem cần giữ rồi tắt cửa sổ bản cũ.\nBản Nhanh sẽ tự bật Bluetooth.";
+                        WriteStatus("WaitingForLegacy");
+                        while(!closing && LegacyOpen()) await System.Threading.Tasks.Task.Delay(750);
+                        if(closing) return;
+                        waitingForLegacy=false;
+                        emptyTitle.Text="Đang chờ tem đầu tiên";
+                        emptyCopy.Text="Tem gửi qua Bluetooth sẽ hiện ở đây.\nKhông cần giấy hoặc mực in.";
+                        state.Text="Đang mở Bluetooth…";
+                        await System.Threading.Tasks.Task.Delay(850);
+                    }
+                    if(!closing) await ble.Start();
+                } catch(Exception ex) {Change("Error");problem=ex.Message;lastError=DateTime.UtcNow;}
                 finally {starting=false;UpdateStatus();}
             };
             FormClosed+=delegate{
                 closing=true;timer.Stop();ble.Dispose();ClearHistory();
                 if(!artwork)WriteStatus("Stopped");
             };
+        }
+        static bool LegacyOpen() {
+            Mutex legacy;
+            if(!Mutex.TryOpenExisting(@"Local\A7PreviewBLE",out legacy)) return false;
+            legacy.Dispose();
+            return true;
         }
         void DrawRow(object sender,DrawItemEventArgs e) {
             if(e.Index<0 || e.Index>=history.Items.Count)return;
@@ -151,7 +173,7 @@ namespace A7Preview {
         }
         void WriteStatus(string status) {
             if(artwork)return;
-            string s=String.Format("Status={0}\r\nProcess={1}\r\nPackets={2}\r\nLabels={3}\r\nBytesPending={4}\r\n",
+            string s=String.Format("Status={0}\r\nProcess={1}\r\nPackets={2}\r\nLabels={3}\r\nPacketsPending={4}\r\n",
                 status,System.Diagnostics.Process.GetCurrentProcess().Id,Interlocked.Read(ref ble.Packets),serial,ble.Count);
             if(s==lastWrite)return;
             try {
@@ -165,12 +187,13 @@ namespace A7Preview {
             if(last<opened)last=opened;
             var idle=DateTime.UtcNow-last;
             if(idle.TotalHours>=2){ Close();return; }
+            if(waitingForLegacy){stream.Text="Đang chờ bản cũ nhả kết nối Bluetooth.";return;}
             var wasActive=lastStatus.StartsWith("Started");
             if(!starting && wasActive!=ble.Active) Change(ble.Active?"Started":"Offline");
             if((DateTime.UtcNow-lastError).TotalSeconds<12)stream.Text=problem;
             else if(!ble.Active)stream.Text=starting ? "Đang khởi động…" : "Kiểm tra Bluetooth và mở lại máy in ảo.";
             else if(ble.Count!=0)stream.Text=idle.TotalSeconds>15 ? "Tem chưa đủ dữ liệu. Hãy kết nối và gửi lại." :
-                String.Format("Đang nhận tem   ·   {0:N0} / {1:N0} byte",ble.Count,ble.Total);
+                String.Format("Đang nhận tem   ·   {0:N0} / {1:N0} gói",ble.Count,ble.Total);
             else stream.Text=history.Items.Count==0 ? "Đã sẵn sàng nhận tem qua Bluetooth" : "Đã nhận đủ dữ liệu   ·   Chọn một tem để xem lại";
             WriteStatus(lastStatus);
         }
