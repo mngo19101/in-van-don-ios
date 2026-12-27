@@ -75,10 +75,12 @@
 <dialog id="setup" aria-label="Máy in">
   <div class="sheet"><b></b><h2>Máy in A7</h2>
     <div class="card">
+      <label>Loại tem<select id="label"><option value="draft">Mã đơn nháp</option><option value="official">Phiếu Viettel Post</option></select></label>
       <label>Cách in<select id="mode"><option value="bt">Bluetooth · TSPL</option><option value="pdf">Chia sẻ PDF</option></select></label>
       <label>Giấy (mm)<select id="size"><option value="74x105">A7 · 74 × 105</option><option value="75x100">75 × 100</option><option value="70x100">70 × 100</option></select></label>
       <label id="resolution">Độ phân giải<select id="dpi"><option>203</option><option>300</option></select></label>
     </div>
+    <p id="labelHelp"></p>
     <div id="ble" class="stack"><p id="hint"></p><div id="devices"></div>
       <button class="primary plain" id="scan">Tìm máy in</button><button class="primary plain" id="test">In thử 1 tem</button>
       <button class="primary plain" id="forget">Ngắt kết nối</button>

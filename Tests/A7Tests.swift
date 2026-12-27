@@ -53,6 +53,21 @@ final class A7Tests: XCTestCase {
         }
     }
 
+    @MainActor func testDraftBarcode() async throws {
+        let p = Paper("74x105","203")
+        let mock = Draft(id:"123456789012",name:"Nguyễn Thị Mai")
+        let pdf = try p.draftLabel(mock)
+        let doc = try XCTUnwrap(PDFDocument(data:pdf))
+        XCTAssertEqual(doc.pageCount,1)
+        XCTAssertTrue(doc.string?.contains(mock.id) == true)
+        XCTAssertThrowsError(try p.draftLabel(Draft(id:"",name:"An")))
+        let job = try p.job(pdf)
+        XCTAssertTrue(job.starts(with:Data("SIZE 74 mm,105 mm".utf8)))
+        let folder = try FileManager.default.url(for:.documentDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
+        try pdf.write(to:folder.appendingPathComponent("A7-sample.pdf"))
+        try job.write(to:folder.appendingPathComponent("A7-test.bin"))
+    }
+
     @MainActor func testOnDeviceWebBridge() async throws {
         let home = Home()
         home.loadViewIfNeeded()
@@ -61,12 +76,31 @@ final class A7Tests: XCTestCase {
             if let active = try? await view.evaluateJavaScript("typeof window.eventFromApp === 'function' && !!document.getElementById('machine').textContent") as? Bool, active { break }
             try await Task.sleep(nanoseconds:100_000_000)
         }
-        let status = try await view.callAsyncJavaScript("""
+        let body = """
           const answer = await window.webkit.messageHandlers.ios.postMessage({action:'boot'});
           const title = document.querySelector('#login h1').textContent;
           const loaded = document.getElementById('sentImage').naturalWidth > 0;
-          return answer.printer && loaded ? title : 'error';
-        """,arguments:[:],in:nil,in:.page)
-        XCTAssertEqual(status as? String,"In vận đơn")
+          const styled = getComputedStyle(document.querySelector('.hero')).backgroundColor;
+          return [title, !!answer.printer, loaded, styled].join('|');
+        """
+        let status: String = try await withCheckedThrowingContinuation { continuation in
+            view.callAsyncJavaScript(body,arguments:[:],in:nil,in:.page) { result in
+                switch result {
+                case .success(let value): continuation.resume(returning:value as? String ?? "")
+                case .failure(let error): continuation.resume(throwing:error)
+                }
+            }
+        }
+        XCTAssertEqual(status,"In vận đơn|true|true|rgb(200, 16, 46)")
+        let picked = try await view.evaluateJavaScript("""
+          items = [{id:'a',name:'Nguyễn An'},{id:'b',name:'Nguyễn An'},{id:'c',name:'Lê Hà'}];
+          render();
+          document.querySelector('.pick').click();
+          document.getElementById('search').value='le ha';
+          document.getElementById('search').dispatchEvent(new Event('input'));
+          document.getElementById('toggleAll').click();
+          Array.from(selected).join(',');
+        """)
+        XCTAssertEqual(picked as? String,"a,c")
     }
 }

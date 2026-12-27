@@ -16,7 +16,7 @@ function icon(name) {
   return svg;
 }
 let items=[], selected=new Set(), device={}, busy=false, user=null, timer, scanTimer, stale=false;
-const prefs=()=>({mode:$('mode').value,size:$('size').value,dpi:$('dpi').value,days:$('days').value});
+const prefs=()=>({mode:$('mode').value,label:$('label').value,size:$('size').value,dpi:$('dpi').value,days:$('days').value});
 const pdf=()=>$('mode').value==='pdf';
 const fold=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d').trim();
 const visible=()=>items.filter(d=>fold(d.name).includes(fold($('search').value)));
@@ -172,7 +172,7 @@ $('batch').onclick=()=>print(items.filter(d=>selected.has(d.id)));
 $('settings').onclick=()=>{if(!busy)page('account')};
 $('exit').onclick=()=>{if(!busy)$('logout').showModal()};
 $('confirm').onclick=async()=>{if(await request('logout'))clearSession()};
-$('days').onchange=()=>{stale=true};
+$('days').onchange=async()=>{stale=true;await request('preferences')};
 for(const btn of document.querySelectorAll('.back')){
   btn.onclick=()=>{if(!busy){page('orders');if(stale)refresh()}};
 }
@@ -181,7 +181,9 @@ function updatePrinter(info){
   const connected=!!info.connected, live=connected||pdf();
   const status=pdf()?'Chia sẻ PDF':connected?'Đã kết nối':'Chạm để kết nối';
   const name=pdf()?'PDF · FlashLabel':info.name||'FlashLabel A318BT';
-  set('machine',name);set('state',status+' · Khổ A7');
+  const official=$('label').value==='official';
+  set('machine',name);set('state',status+(official?' · Phiếu A7':' · Mã nháp A7'));
+  set('labelHelp',official?'Chỉ lấy phiếu khi Viettel Post cho phép. App không duyệt đơn.':'Tem gồm tên và mã vạch của đơn nháp, dùng để phân loại hàng.');
   set('accountName',name);set('connection',status);
   set('dimensions','A7 · '+prefs().size.replace('x',' × ')+' mm');
   $('connection').classList.toggle('on',live);$('dot').classList.toggle('on',live);
@@ -227,9 +229,10 @@ $('test').onclick=async()=>{
 };
 $('mode').onchange=()=>{updatePrinter(device);if(pdf())stopScan()};
 $('size').onchange=()=>updatePrinter(device);
+$('label').onchange=()=>updatePrinter(device);
 async function dismiss(d){
   if(busy||d.id==='progress')return;
-  if(d.id==='setup')await stopScan();
+  if(d.id==='setup'){await stopScan();await request('preferences')}
   if(d.id==='otp'){await request('cancelOTP');clearLogin()}
   d.close();
 }
@@ -245,7 +248,7 @@ async function print(list){
   const viaPDF=pdf();
   set('process',viaPDF?'Đang tạo PDF':'Đang gửi lệnh in');
   $('cancel').disabled=false;set('cancel',viaPDF?'Dừng tạo PDF':'Dừng sau tem này');
-  set('active','Đang lấy tem Viettel Post…');
+  set('active',$('label').value==='official'?'Đang lấy tem Viettel Post…':'Đang tạo tem mã nháp…');
   $('progressBar').max=list.length;$('progressBar').value=0;
   $('progress').showModal();
   const reply=await request('print',{ids:list.map(d=>d.id)});
@@ -277,6 +280,9 @@ window.eventFromApp=(key,value)=>{
 };
 (async()=>{
   const r=await request('boot');
+  for(const [field,value] of Object.entries(r?.preferences||{})){
+    if(Object.hasOwn(prefs(),field)&&Array.from($(field).options).some(o=>o.value===value))$(field).value=value;
+  }
   updatePrinter(r?.printer||{});
   if(r?.user)await signedIn(r.user);
 })();

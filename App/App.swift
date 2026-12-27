@@ -84,6 +84,7 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
         switch action {
         case "boot":
             var result: Object = ["printer":printer.state]
+            result["preferences"] = UserDefaults.standard.dictionary(forKey:"printOptions") ?? [:]
             if let profile = vtp.account?.profile { result["user"] = profile }
             return result
         case "login":
@@ -102,6 +103,13 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
         guard vtp.account != nil else { throw Notice("Phiên đã hết hạn. Vui lòng đăng nhập lại.") }
         let paper = Paper(args.string("size"),args.string("dpi"))
         switch action {
+        case "preferences":
+            var options: [String:String] = [:]
+            let allowed = ["size":["74x105","75x100","70x100"], "dpi":["203","300"],
+                           "days":["7","30","90","180","365"], "mode":["bt","pdf"], "label":["draft","official"]]
+            for (k,values) in allowed where values.contains(args.string(k)) { options[k] = args.string(k) }
+            UserDefaults.standard.set(options, forKey:"printOptions")
+            return [:]
         case "drafts":
             available.removeAll()
             let days = [7,30,90,180,365].first(where: { String($0) == args.string("days") }) ?? 30
@@ -115,7 +123,7 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
         case "test": try await printer.send(paper.job(paper.testSheet()))
         case "print":
             let orders = try Self.selection(args["ids"] as? [String] ?? [], in:available)
-            return await send(orders,paper:paper,share:args.string("mode") == "pdf")
+            return await send(orders,paper:paper,share:args.string("mode") == "pdf",official:args.string("label") == "official")
         default: throw Notice("Thao tác không hợp lệ.")
         }
         return printer.state
@@ -129,7 +137,7 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
         }
     }
 
-    private func send(_ orders: [Draft], paper: Paper, share: Bool) async -> Object {
+    private func send(_ orders: [Draft], paper: Paper, share: Bool, official: Bool) async -> Object {
         cancelled = false
         let combined = PDFDocument()
         var sent = [String]()
@@ -141,7 +149,9 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
             for (i,draft) in orders.enumerated() {
                 if cancelled { break }
                 emit("progress",["name":draft.name,"index":i+1,"total":orders.count])
-                let file = try await vtp.pdf(draft)
+                let file: Data
+                if official { file = try await vtp.pdf(draft) }
+                else { file = try paper.draftLabel(draft) }
                 if cancelled { break }
                 if share {
                     try paper.append(file,to:combined)

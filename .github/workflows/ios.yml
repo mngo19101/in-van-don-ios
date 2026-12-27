@@ -40,7 +40,14 @@ jobs:
           set -eo pipefail
           phone=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(p["udid"] for r,l in json.load(sys.stdin)["devices"].items() if "iOS" in r for p in l if p["name"].startswith("iPhone")))')
           xcrun simctl boot "$phone" || true
+          echo "PHONE=$phone" >> "$GITHUB_ENV"
           xcodebuild -project InVanDon.xcodeproj -scheme InVanDon -configuration Debug -destination "platform=iOS Simulator,id=$phone" -derivedDataPath build -parallel-testing-enabled NO -resultBundlePath results.xcresult test | tee test.log | grep -E 'Test (Suite|Case)|warning:|error:|Executed|FAILED|SUCCEEDED'
+      - if: always() && env.PHONE != ''
+        name: Sample from simulator tests
+        run: |
+          folder=$(xcrun simctl get_app_container "$PHONE" vn.invanDon.mobile.a7 data)
+          cp "$folder/Documents/A7-sample.pdf" .
+          cp "$folder/Documents/A7-test.bin" .
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -48,4 +55,6 @@ jobs:
           path: |
             test.log
             results.xcresult
+            A7-sample.pdf
+            A7-test.bin
           retention-days: 3
