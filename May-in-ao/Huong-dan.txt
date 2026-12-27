@@ -1,0 +1,15 @@
+﻿MÁY IN ẢO A7 TRÊN WINDOWS
+
+1. Mở May-in-ao-A7.exe trên PC, kiểm tra dòng Đang phát Bluetooth. Đặt iPhone gần PC.
+2. Cài bản In vận đơn 1.0.1 trên iPhone. Có thể dùng Sideloadly để ký IPA và cài như bản cũ.
+3. Bấm In thử qua Bluetooth ngay dưới nút Đăng nhập. Nếu đã đăng nhập, chạm thanh máy in màu đen ở màn hình Đơn nháp, chọn Bluetooth và Tìm máy in. Cho phép Bluetooth khi iPhone hỏi.
+4. Chọn Máy in ảo A7 rồi bấm In thử 1 tem. Cửa sổ PC sẽ hiện tiến độ nhận và ảnh tem. Chờ vài giây để truyền xong. Không cần ghép đôi trong Cài đặt iPhone.
+5. Chưa thấy thiết bị? Bấm Dừng tìm hoặc đợi 15 giây. Sau đó chọn Tìm máy in ảo trên PC rồi chọn Máy in ảo A7 hoặc tên máy tính hiển thị trong cửa sổ máy in. Chế độ này chỉ gửi dữ liệu vào kênh máy in ảo A7.
+6. Sau khi thử, bấm Ngắt kết nối trên iPhone và Tắt máy in ảo trên PC. Chuyển sang đúng máy in thật trước khi in hàng.
+
+Máy ảo nhận gói TSPL qua Bluetooth LE, hiển thị tối đa 12 tem mới nhất trong bộ nhớ. Không tự động lưu ảnh ra đĩa. Chỉ bấm Lưu PNG khi cần. Xóa tem sẽ xóa danh sách trên màn hình, không xóa tệp ảnh đã lưu. Chương trình tự tắt sau 2 giờ không nhận dữ liệu. Không tự khởi động cùng Windows.
+
+Dùng tem thử, tránh gửi dữ liệu khách hàng. Kênh Bluetooth của máy ảo dùng để thử tại chỗ, không yêu cầu mã ghép đôi. Bản thử này không xác minh tình trạng giấy, mực, lề cơ khí hay giao thức phần cứng FlashLabel thật.
+
+Mã nguồn và kiểm thử
+Chạy build.ps1 trong thư mục May-in-ao để biên dịch trên Windows có .NET Framework và Windows SDK 10. Tùy chọn --check nhận hai tham số là thư mục chứa A7-*.bin xuất từ XCTest và thư mục đích để kiểm tra việc ghép lệnh in, không mở Bluetooth. Dùng khi kiểm thử các bản app mới.
