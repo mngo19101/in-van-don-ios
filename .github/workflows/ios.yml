@@ -1,0 +1,51 @@
+name: In vận đơn iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['App/**', 'Tests/**', 'project.yml', '.github/workflows/ios.yml']
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+          xcodebuild -version
+      - name: Build IPA
+        run: |
+          set -eo pipefail
+          xcodebuild -quiet -project InVanDon.xcodeproj -scheme InVanDon -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/InVanDon.app Payload/
+          test -f Payload/InVanDon.app/Web/index.html
+          /usr/libexec/PlistBuddy -c 'Print :NSBluetoothAlwaysUsageDescription' Payload/InVanDon.app/Info.plist
+          zip -qr In-van-don-A7.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: In-van-don-A7
+          path: In-van-don-A7.ipa
+          retention-days: 10
+      - name: iPhone Simulator
+        run: |
+          set -eo pipefail
+          phone=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(p["udid"] for r,l in json.load(sys.stdin)["devices"].items() if "iOS" in r for p in l if p["name"].startswith("iPhone")))')
+          xcrun simctl boot "$phone" || true
+          xcodebuild -project InVanDon.xcodeproj -scheme InVanDon -configuration Debug -destination "platform=iOS Simulator,id=$phone" -derivedDataPath build -parallel-testing-enabled NO -resultBundlePath results.xcresult test | tee test.log | grep -E 'Test (Suite|Case)|warning:|error:|Executed|FAILED|SUCCEEDED'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator
+          path: |
+            test.log
+            results.xcresult
+          retention-days: 3

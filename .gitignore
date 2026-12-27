@@ -1,0 +1,16 @@
+.work/
+dist/
+**/*.xcuserstate
+xcuserdata/
+*.xcodeproj/
+DerivedData/
+build/
+*.ipa
+*.p12
+*.mobileprovision
+.env*
+.*.src
+.*.html
+.inspect.py
+/*.png
+/*.txt

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<title>In vận đơn</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 018 0v3"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-printer" viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 14h10v7H7z"/><path d="M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/></symbol>
+  <symbol id="i-bt" viewBox="0 0 24 24"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></symbol>
+  <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M10 12h11M16 7l5 5-5 5"/></symbol>
+</defs></svg>
+<main>
+<section id="login" class="page white">
+  <div class="hero"></div>
+  <form id="signin">
+    <div><h1>In vận đơn</h1><p>Đăng nhập bằng tài khoản Viettel Post</p></div>
+    <div class="stack">
+      <label class="field"><svg><use href="#i-phone"/></svg><input id="phone" aria-label="Số điện thoại" type="tel" autocomplete="username" placeholder="Số điện thoại" required></label>
+      <label class="field"><svg><use href="#i-lock"/></svg><input id="password" aria-label="Mật khẩu" type="password" autocomplete="current-password" placeholder="Mật khẩu" required><button type="button" class="icon" id="eye" aria-label="Hiện hoặc ẩn mật khẩu"><svg><use href="#i-eye"/></svg></button></label>
+    </div>
+    <button class="primary" id="sign">Đăng nhập</button>
+    <p id="disclaimer">Không phải ứng dụng chính thức của Viettel Post</p>
+  </form>
+</section>
+<section id="orders" class="page" hidden>
+  <header><h1>Đơn nháp</h1><button id="reload" class="icon" aria-label="Tải lại"><svg><use href="#i-refresh"/></svg></button><button id="settings" class="icon" aria-label="Tài khoản"><svg><use href="#i-user"/></svg></button></header>
+  <button id="choose" class="device">
+    <span class="tile"><svg><use href="#i-printer"/></svg></span>
+    <span class="lines"><strong id="machine"></strong><small><i id="dot"></i><span id="state"></span></small></span>
+    <svg><use href="#i-bt"/></svg>
+  </button>
+  <label class="field search"><svg><use href="#i-search"/></svg><input id="search" aria-label="Tìm tên người nhận" type="search" inputmode="search" placeholder="Tìm tên người nhận"></label>
+  <div class="tools"><button id="toggleAll">Chọn tất cả</button><span id="count" aria-live="polite"></span></div>
+  <div class="scroll" id="scroll"><div id="list"></div><p id="empty" hidden></p></div>
+  <button class="primary" id="batch" disabled>Chọn đơn để in</button>
+</section>
+<section id="result" class="page white" hidden>
+  <header><button class="icon back" aria-label="Đóng"><svg><use href="#i-x"/></svg></button></header>
+  <img id="sentImage" src="sent.svg" alt="">
+  <h1 id="title"></h1><p id="summary"></p><p id="notice"></p>
+  <div class="scroll"><ul id="outcomes"></ul></div>
+  <button class="primary back">Về đơn nháp</button>
+</section>
+<section id="account" class="page" hidden>
+  <header><button class="icon back" aria-label="Quay lại đơn nháp"><svg><use href="#i-back"/></svg></button><h1>Tài khoản</h1></header>
+  <div class="profile"><span class="tile"><svg><use href="#i-user"/></svg></span><div class="lines"><strong id="shop"></strong><span id="number"></span></div></div>
+  <div class="card">
+    <button id="accountPrinter"><strong>Máy in</strong><span class="lines"><span id="accountName"></span><small id="connection"></small></span></button>
+    <button id="paper"><strong>Khổ giấy</strong><span id="dimensions"></span></button>
+    <label><strong>Đơn nháp</strong><select id="days" aria-label="Thời gian tải đơn"><option value="7">7 ngày gần nhất</option><option value="30" selected>30 ngày gần nhất</option><option value="90">90 ngày gần nhất</option><option value="180">180 ngày gần nhất</option><option value="365">365 ngày gần nhất</option></select></label>
+  </div>
+  <button class="primary outline" id="exit"><svg><use href="#i-exit"/></svg>Đăng xuất</button>
+</section>
+</main>
+<dialog id="logout" aria-labelledby="ask">
+  <div class="sheet"><b></b><span class="tile"><svg><use href="#i-exit"/></svg></span><h2 id="ask">Đăng xuất?</h2><p>Lần sau bạn cần đăng nhập lại để xem và in đơn nháp.</p>
+    <button class="primary" id="confirm">Đăng xuất</button><button class="primary plain close">Hủy</button>
+  </div>
+</dialog>
+<dialog id="setup" aria-label="Máy in">
+  <div class="sheet"><b></b><h2>Máy in A7</h2>
+    <div class="card">
+      <label>Cách in<select id="mode"><option value="bt">Bluetooth · TSPL</option><option value="pdf">Chia sẻ PDF</option></select></label>
+      <label>Giấy (mm)<select id="size"><option value="74x105">A7 · 74 × 105</option><option value="75x100">75 × 100</option><option value="70x100">70 × 100</option></select></label>
+      <label id="resolution">Độ phân giải<select id="dpi"><option>203</option><option>300</option></select></label>
+    </div>
+    <div id="ble" class="stack"><p id="hint"></p><div id="devices"></div>
+      <button class="primary plain" id="scan">Tìm máy in</button><button class="primary plain" id="test">In thử 1 tem</button>
+      <button class="primary plain" id="forget">Ngắt kết nối</button>
+    </div>
+    <p id="pdfHelp" hidden>Mỗi đơn một trang A7. Lưu PDF hoặc mở bằng ứng dụng FlashLabel để in.</p>
+    <button class="primary close">Xong</button>
+  </div>
+</dialog>
+<dialog id="otp" aria-label="Xác thực tài khoản">
+  <form class="sheet" id="otpForm"><b></b><h2>Xác thực tài khoản</h2>
+    <p id="otpHint">Chọn cách nhận mã từ Viettel Post.</p>
+    <div class="channels"><button id="sms" class="primary plain" type="button">Gửi SMS</button><button id="email" type="button" class="primary plain">Gửi email</button></div>
+    <label class="field"><input id="code" autocomplete="one-time-code" placeholder="Mã OTP" aria-label="Mã OTP" inputmode="numeric" required></label>
+    <button class="primary" id="verify" disabled>Xác nhận</button><button type="button" class="primary plain close">Hủy</button>
+  </form>
+</dialog>
+<dialog id="progress" aria-live="polite"><div class="sheet"><b></b><h2 id="process"></h2><p id="active"></p><progress id="progressBar"></progress><button class="primary plain" id="cancel">Dừng sau tem này</button></div></dialog>
+<div id="toast" role="alert" hidden></div>
+</body></html>

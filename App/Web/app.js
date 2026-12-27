@@ -1,0 +1,282 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const set = (id,t) => { $(id).textContent=t; };
+const node = (tag,cl='',value='') => {
+  const el=document.createElement(tag);
+  el.className=cl;
+  el.textContent=value;
+  return el;
+};
+function icon(name) {
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  const use=document.createElementNS(svg.namespaceURI,'use');
+  use.setAttribute('href','#i-'+name);
+  svg.setAttribute('aria-hidden','true');
+  svg.append(use);
+  return svg;
+}
+let items=[], selected=new Set(), device={}, busy=false, user=null, timer, scanTimer, stale=false;
+const prefs=()=>({mode:$('mode').value,size:$('size').value,dpi:$('dpi').value,days:$('days').value});
+const pdf=()=>$('mode').value==='pdf';
+const fold=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d').trim();
+const visible=()=>items.filter(d=>fold(d.name).includes(fold($('search').value)));
+function page(id){
+  document.activeElement?.blur();
+  document.querySelectorAll('main .page').forEach(n=>{n.hidden=n.id!==id});
+  $(id).scrollTop=0;
+  $('toast').hidden=true;
+}
+function note(text) {
+  const toast=$('toast');
+  (document.querySelector('dialog[open]')||document.body).append(toast);
+  toast.textContent=text;
+  toast.hidden=false;
+  clearTimeout(timer);
+  timer=setTimeout(()=>{toast.hidden=true},5500);
+}
+function clearLogin() {
+  $('password').type='password';
+  $('password').value='';
+  $('eye').setAttribute('aria-pressed','false');
+  $('code').value='';
+}
+function clearSession() {
+  document.querySelectorAll('dialog[open]').forEach(n=>n.close());
+  user=null; items=[]; selected.clear(); device={}; stale=false;
+  $('phone').value=$('search').value='';
+  for (const key of ['shop','number','active','outcomes','notice','summary','devices']) set(key,'');
+  clearLogin(); render(); updatePrinter({}); page('login');
+}
+function native(action,params={}) {
+  return window.webkit.messageHandlers.ios.postMessage({action,...prefs(),...params});
+}
+async function request(action,params={}) {
+  if(busy) return;
+  busy=true;
+  try {
+    const answer=await native(action,params);
+    if(answer.signedOut && user) {
+      clearSession();
+      note(answer.error||answer.notice||'Đăng nhập lại để tiếp tục.');
+      return;
+    }
+    if(answer.error) { note(answer.error); return; }
+    return answer;
+  } catch {
+    note('Không thực hiện được. Vui lòng thử lại trên ứng dụng iPhone.');
+  } finally {busy=false;}
+}
+function fillTools(){
+  const matches=visible(), all=matches.length>0&&matches.every(d=>selected.has(d.id));
+  const filtering=fold($('search').value)!=='';
+  set('toggleAll',filtering?(all?'Bỏ chọn kết quả':'Chọn kết quả'):(all?'Bỏ chọn tất cả':'Chọn tất cả'));
+  $('toggleAll').disabled=!matches.length;
+  set('count','Đã chọn '+selected.size+'/'+items.length);
+  $('batch').disabled=!selected.size;
+  $('batch').replaceChildren();
+  if(selected.size) $('batch').append(icon('printer'),(pdf()?'Xuất PDF ':'In ')+selected.size+' đơn');
+  else set('batch','Chọn đơn để in');
+}
+function render(empty) {
+  const matches=visible(), frag=document.createDocumentFragment();
+  for(const d of matches) {
+    const row=node('div','row'), pick=node('button','pick'),box=node('span','check'),single=node('button','icon single');
+    box.append(icon('check'));
+    pick.append(box,node('span','',d.name));
+    const paint=()=>{
+      row.classList.toggle('picked',selected.has(d.id));
+      pick.setAttribute('aria-pressed',String(selected.has(d.id)));
+    };
+    pick.onclick=()=>{
+      if(busy) return;
+      if(selected.has(d.id)) selected.delete(d.id); else selected.add(d.id);
+      paint(); fillTools();
+    };
+    paint();
+    single.setAttribute('aria-label','In đơn của '+d.name);
+    single.append(icon('printer'));
+    single.onclick=()=>print([d]);
+    row.append(pick,single); frag.append(row);
+  }
+  $('list').replaceChildren(frag);
+  $('empty').hidden=!!matches.length;
+  set('empty',empty || (items.length?'Không có tên phù hợp.':'Không có đơn nháp trong '+prefs().days+' ngày gần nhất.'));
+  fillTools();
+}
+async function refresh(){
+  if(busy||!user) return;
+  stale=false;
+  const prior=new Map(items.map(d=>[d.id,d.name]));
+  items=[];
+  $('reload').disabled=true;
+  render('Đang tải đơn nháp…');
+  const r=await request('drafts');
+  $('reload').disabled=false;
+  if(!r){ selected.clear();render('Chưa tải được đơn. Chạm nút tải lại để thử lại.');return; }
+  items=r.items;
+  selected=new Set(items.filter(d=>selected.has(d.id)&&prior.get(d.id)===d.name).map(d=>d.id));
+  render();
+}
+function signedIn(profile){
+  clearLogin();
+  if($('otp').open)$('otp').close();
+  user=profile;
+  set('shop',profile.name);set('number',profile.phone);
+  page('orders');
+  return refresh();
+}
+$('eye').onclick=()=>{
+  const show=$('password').type==='password';
+  $('password').type=show?'text':'password';
+  $('eye').setAttribute('aria-pressed',String(show));
+};
+$('signin').onsubmit=async e=>{
+  e.preventDefault();
+  if(busy) return;
+  document.activeElement.blur();
+  $('sign').disabled=true;set('sign','Đang đăng nhập…');
+  const r=await request('login',{user:$('phone').value.trim(),password:$('password').value});
+  $('sign').disabled=false;set('sign','Đăng nhập');
+  clearLogin();
+  if(!r) return;
+  if(!r.otp) return signedIn(r);
+  $('email').hidden=!r.email;
+  $('verify').disabled=true;
+  set('otpHint','Chọn cách nhận mã từ Viettel Post.');
+  $('otp').showModal();
+};
+for(const [id,channel] of [['sms','PHONE'],['email','EMAIL']]){
+  $(id).onclick=async()=>{
+    if(busy) return;
+    if(await request('sendOTP',{channel})){
+      set('otpHint','Nhập mã vừa gửi qua '+(id==='sms'?'SMS.':'email.'));
+      $('verify').disabled=false;$('code').focus();
+    }
+  };
+}
+$('otpForm').onsubmit=async e=>{
+  e.preventDefault();
+  if(busy||$('verify').disabled)return;
+  const r=await request('verify',{code:$('code').value.trim()});
+  $('code').value='';
+  if(r) signedIn(r);
+};
+$('search').oninput=()=>{$('scroll').scrollTop=0;render()};
+$('reload').onclick=refresh;
+$('toggleAll').onclick=()=>{
+  if(busy)return;
+  const rows=visible(),remove=rows.every(d=>selected.has(d.id));
+  rows.forEach(d=>remove?selected.delete(d.id):selected.add(d.id));render();
+};
+$('batch').onclick=()=>print(items.filter(d=>selected.has(d.id)));
+$('settings').onclick=()=>{if(!busy)page('account')};
+$('exit').onclick=()=>{if(!busy)$('logout').showModal()};
+$('confirm').onclick=async()=>{if(await request('logout'))clearSession()};
+$('days').onchange=()=>{stale=true};
+for(const btn of document.querySelectorAll('.back')){
+  btn.onclick=()=>{if(!busy){page('orders');if(stale)refresh()}};
+}
+function updatePrinter(info){
+  device=info;
+  const connected=!!info.connected, live=connected||pdf();
+  const status=pdf()?'Chia sẻ PDF':connected?'Đã kết nối':'Chạm để kết nối';
+  const name=pdf()?'PDF · FlashLabel':info.name||'FlashLabel A318BT';
+  set('machine',name);set('state',status+' · Khổ A7');
+  set('accountName',name);set('connection',status);
+  set('dimensions','A7 · '+prefs().size.replace('x',' × ')+' mm');
+  $('connection').classList.toggle('on',live);$('dot').classList.toggle('on',live);
+  $('ble').hidden=$('resolution').hidden=pdf();$('pdfHelp').hidden=!pdf();
+  $('scan').hidden=connected;$('forget').hidden=$('test').hidden=!connected;
+  set('scan',info.scanning?'Dừng tìm':'Tìm máy in');
+  set('hint',connected?'Đã nối '+name+'. In thử trước khi in nhiều đơn.':info.scanning?'Đang tìm máy in gần đây…':'Bật Bluetooth và máy in. Nếu máy không hỗ trợ BLE hoặc TSPL, hãy chọn Chia sẻ PDF.');
+  $('devices').replaceChildren();
+  if(!connected)for(const d of info.devices||[]){
+    const btn=node('button','',d.name+' · '+d.id.slice(-4));
+    btn.onclick=async()=>{
+      if(busy)return;
+      clearTimeout(scanTimer);set('hint','Đang kết nối…');
+      const r=await request('connect',{id:d.id});
+      updatePrinter(r||device);
+    };
+    $('devices').append(btn);
+  }
+  fillTools();
+}
+async function stopScan(){
+  clearTimeout(scanTimer);
+  if(device.scanning) {
+    const r=await request('stop');
+    if(r)updatePrinter(r);
+  }
+}
+for(const id of ['choose','paper','accountPrinter'])$(id).onclick=()=>{
+  if(!busy){updatePrinter(device);$('setup').showModal()}
+};
+$('scan').onclick=async()=>{
+  if(busy)return;
+  if(device.scanning)return stopScan();
+  const info=await request('scan');
+  if(info){updatePrinter(info);scanTimer=setTimeout(stopScan,15000)}
+};
+$('forget').onclick=async()=>{const r=await request('disconnect');if(r)updatePrinter(r)};
+$('test').onclick=async()=>{
+  if(busy)return;
+  $('test').disabled=true;set('test','Đang gửi…');
+  if(await request('test'))note('Đã gửi tem thử. Kiểm tra khổ giấy và chiều in.');
+  $('test').disabled=false;set('test','In thử 1 tem');
+};
+$('mode').onchange=()=>{updatePrinter(device);if(pdf())stopScan()};
+$('size').onchange=()=>updatePrinter(device);
+async function dismiss(d){
+  if(busy||d.id==='progress')return;
+  if(d.id==='setup')await stopScan();
+  if(d.id==='otp'){await request('cancelOTP');clearLogin()}
+  d.close();
+}
+for(const btn of document.querySelectorAll('.close'))btn.onclick=()=>dismiss(btn.closest('dialog'));
+for(const d of document.querySelectorAll('dialog'))d.oncancel=e=>{e.preventDefault();dismiss(d)};
+$('cancel').onclick=async()=>{
+  $('cancel').disabled=true;set('cancel','Đang dừng…');
+  try { await native('cancel'); } catch { note('Không dừng được. Hãy kiểm tra máy in.') }
+};
+async function print(list){
+  if(!list.length||busy)return;
+  if(!pdf()&&!device.connected){$('setup').showModal();return}
+  const viaPDF=pdf();
+  set('process',viaPDF?'Đang tạo PDF':'Đang gửi lệnh in');
+  $('cancel').disabled=false;set('cancel',viaPDF?'Dừng tạo PDF':'Dừng sau tem này');
+  set('active','Đang lấy tem Viettel Post…');
+  $('progressBar').max=list.length;$('progressBar').value=0;
+  $('progress').showModal();
+  const reply=await request('print',{ids:list.map(d=>d.id)});
+  $('progress').close();
+  if(!reply||!user)return;
+  const sent=new Set(reply.sent);
+  sent.forEach(id=>selected.delete(id));
+  if(reply.uncertain)selected.delete(reply.uncertain);
+  render();
+  const all=sent.size===list.length;
+  set('title',all?(viaPDF?'Đã chia sẻ PDF':'Đã gửi lệnh in'):(sent.size?'Đã gửi '+sent.size+'/'+list.length+' đơn':'Chưa hoàn tất'));
+  $('sentImage').hidden=!all;
+  set('summary',all?list.length+' đơn · '+(viaPDF?'PDF':device.name)+' · A7':'Kiểm tra các đơn bên dưới');
+  set('notice',(reply.notice||'')+(reply.uncertain?' Kiểm tra tem đang gửi trước khi in lại.':''));
+  $('outcomes').replaceChildren(...list.map(d=>{
+    const li=node('li','',d.name);
+    li.append(node('span','',sent.has(d.id)?(viaPDF?'Đã chia sẻ':'Đã gửi'):d.id===reply.uncertain?'Cần kiểm tra':'Chưa gửi'));
+    return li;
+  }));
+  $('outcomes').parentElement.scrollTop=0;
+  page('result');
+}
+window.eventFromApp=(key,value)=>{
+  if(key==='bluetooth') updatePrinter(value);
+  if(key==='progress'){
+    set('active',value.index+'/'+value.total+' · '+value.name);
+    $('progressBar').value=value.index;
+  }
+};
+(async()=>{
+  const r=await request('boot');
+  updatePrinter(r?.printer||{});
+  if(r?.user)await signedIn(r.user);
+})();
