@@ -308,7 +308,9 @@ final class ViettelPost {
         if !serverPostage { body["IS_SHOW_POSTAGE"] = 0 }
         return body
     }
-    private func link(_ draft: Draft) async throws -> URL {
+    // This POST only issues a link. Do not resolve it, follow it or send a HEAD here.
+    func link(_ draft: Draft) async throws -> URL {
+        try Task.checkCancellation()
         let j: Object
         do {
             do {
@@ -329,9 +331,16 @@ final class ViettelPost {
         else { throw Notice("Viettel Post chưa trả liên kết in A7. Đơn vẫn là nháp.") }
         return url
     }
-    func pdf(_ draft: Draft) async throws -> Data {
-        var download = try await link(draft)
+    struct ExpiredLink: Error {}
+
+    // GET /report is the print-status boundary. Only an explicit batch may get here.
+    func pdf(_ draft: Draft, from link: URL) async throws -> Data {
+        guard account != nil, Self.validLink(link) else {
+            throw Notice("Phiên hoặc liên kết in không hợp lệ. Hãy tải lại danh sách.")
+        }
+        var download = link
         for _ in 0...3 {
+            try Task.checkCancellation()
             var request = URLRequest(url:download, cachePolicy:.reloadIgnoringLocalCacheData, timeoutInterval:35)
             request.setValue("text/html,application/xhtml+xml,application/pdf", forHTTPHeaderField:"Accept")
             let data: Data, reply: URLResponse
@@ -341,6 +350,7 @@ final class ViettelPost {
             guard let res = reply as? HTTPURLResponse else { break }
             if (300...399).contains(res.statusCode), let location = res.value(forHTTPHeaderField:"Location"),
                let next = URL(string:location,relativeTo:download)?.absoluteURL, Self.validLink(next) { download = next; continue }
+            if [401,403,404,410].contains(res.statusCode) { throw ExpiredLink() }
             guard res.statusCode == 200 else { throw Notice("Tải phiếu A7 thất bại (HTTP \(res.statusCode)).") }
             guard !data.isEmpty, data.count <= 16000000 else { break }
             if data.starts(with:Data("%PDF-".utf8)) { return data }

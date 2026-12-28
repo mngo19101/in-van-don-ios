@@ -19,7 +19,7 @@ window.webkit={messageHandlers:{ios:{async postMessage(x){
  if(a==='login')return {otp:true,email:true};
  if(a==='verify')return {phone:'0900 000 000',name:'Shop mẫu'};
  if(a==='drafts')return {items:names.map((name,i)=>({id:String(i),name,printed:printed.has(String(i))}))};
- if(a==='prepare')window.warmed=x.ids;
+ if(a==='prepareLinks')window.warmed=x.ids;
  if(a==='print'){
   window.lastLabel=x.label;
   window.lastPrint=x.ids;
@@ -75,7 +75,8 @@ with sync_playwright() as pw:
  def done(): return p.locator('.print-state.done').count()
  assert done()==0 and p.locator('.print-state').all_text_contents()==['Chưa in']*7
  assert p.locator('#batch').is_disabled()
- click('#choose');p.select_option('#prepare','off');click('#setup .close')
+ assert p.evaluate("!calls.includes('print') && !calls.includes('prepare')")
+ click('#choose');check('labelHelp','chỉ chuẩn bị liên kết');p.select_option('#prepare','off');click('#setup .close')
  p.evaluate('window.warmed=null');click('.pick')
  p.wait_for_timeout(320);assert p.evaluate('window.warmed') is None
  click('#choose');p.select_option('#prepare','picked');click('#setup .close')
@@ -83,6 +84,7 @@ with sync_playwright() as pw:
  click('.pick');click('#choose');p.select_option('#prepare','visible');click('#setup .close')
  click('.pick');fill('search','le thanh ha');click('.pick');fill('search','HAN');click('#toggleAll');fill('search','')
  check('count','3/7');check('batch','In 3 đơn')
+ assert p.evaluate("!calls.includes('print')")
  p.locator('#search').blur();snap('orders');dims()
  click('#batch');wait('result')
  assert p.evaluate('window.lastPrint')==['0','2','4']

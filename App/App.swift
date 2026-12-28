@@ -18,7 +18,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 @MainActor
 final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
     private let vtp = ViettelPost()
-    private lazy var labels = LabelBuffer { [vtp] draft in try await vtp.pdf(draft) }
+    private lazy var links = PrintLinks { [vtp] draft in try await vtp.link(draft) }
+    private var batch: A7PrintBatch?
+    private var printingBluetooth = false
     private let printer = Printer()
     private let history = PrintHistory()
     private(set) var web: WKWebView!
@@ -46,12 +48,15 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
            web.trailingAnchor.constraint(equalTo:view.trailingAnchor),web.topAnchor.constraint(equalTo:view.topAnchor),
            web.bottomAnchor.constraint(equalTo:view.bottomAnchor)])
         printer.changed = { [weak self] in
-            if let self { self.emit("bluetooth", self.printer.state) }
+            if let self {
+                if self.printingBluetooth && !self.printer.ready { self.batch?.cancel() }
+                self.emit("bluetooth", self.printer.state)
+            }
         }
         web.loadFileURL(index,allowingReadAccessTo:index.deletingLastPathComponent())
     }
 
-    @objc private func clearPrepared() { labels.clear() }
+    @objc private func clearPrepared() { links.clear() }
     override var preferredStatusBarStyle: UIStatusBarStyle { .darkContent }
     func assertLocal(_ url: URL?) -> Bool { url?.isFileURL == true && url?.standardizedFileURL.path == index.standardizedFileURL.path }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -60,7 +65,8 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         cancelled = true
-        labels.clear()
+        batch?.cancel()
+        links.clear()
         webView.loadFileURL(index,allowingReadAccessTo:index.deletingLastPathComponent())
     }
     private func emit(_ name: String, _ value: Object) {
@@ -74,13 +80,19 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
             return
         }
         let action = args.string("action")
-        if action == "cancel" { cancelled = true; replyHandler([:],nil); return }
-        if action == "prepare" {
-            if !busy && printer.ready && vtp.account != nil && args.string("label") == "official" &&
+        if action == "cancel" {
+            cancelled = true
+            batch?.cancel()
+            links.prioritize([])
+            replyHandler([:],nil)
+            return
+        }
+        if action == "prepareLinks" {
+            if !busy && vtp.account != nil && args.string("label") == "official" &&
                 args.string("mode") == "bt" && ["visible","picked"].contains(args.string("prepare")) &&
                 UIApplication.shared.applicationState == .active {
                 let ids = args["ids"] as? [String] ?? []
-                labels.prepare(ids.prefix(12).compactMap { available[$0] })
+                links.prepare(ids.prefix(PrintLinks.limit).compactMap { available[$0] })
             }
             replyHandler([:],nil)
             return
@@ -107,12 +119,14 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
             return result
         case "login":
             guard vtp.account == nil else { throw Notice("Bạn đã đăng nhập.") }
+            links.clear()
+            available.removeAll()
             return try await vtp.login(user:args.string("user"),password:args["password"] as? String ?? "")
         case "sendOTP": try await vtp.sendOTP(args.string("channel")); return [:]
         case "verify": return try await vtp.verify(args.string("code"))
         case "cancelOTP": vtp.cancelOTP(); return [:]
         case "logout":
-            labels.clear()
+            links.clear()
             try vtp.logout()
             printer.disconnect()
             available.removeAll()
@@ -132,12 +146,12 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
                            "days":["7","30","90","180","365"], "mode":["bt","pdf"], "label":["draft","official"]]
             for (k,values) in allowed where values.contains(args.string(k)) { options[k] = args.string(k) }
             if options["prepare"] != "visible" || options["label"] != "official" || options["mode"] != "bt" {
-                labels.clear()
+                links.clear()
             }
             UserDefaults.standard.set(options, forKey:"printOptions")
             return [:]
         case "drafts":
-            labels.clear()
+            links.clear()
             available.removeAll()
             let days = [7,30,90,180,365].first(where: { String($0) == args.string("days") }) ?? 30
             let list = try await vtp.drafts(days:days)
@@ -151,7 +165,7 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
         case "scan": try await printer.scan(includeComputers:args.yes("computers"))
         case "stop": printer.stop()
         case "connect": try await printer.connect(args.string("id"))
-        case "disconnect": labels.clear(); printer.disconnect()
+        case "disconnect": links.clear(); printer.disconnect()
         case "test": try await printer.send(paper.job(paper.testSheet()))
         case "print":
             let orders = try Self.selection(args["ids"] as? [String] ?? [], in:available)
@@ -175,30 +189,43 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
         let combined = PDFDocument()
         var sent = [String]()
         var uncertain = ""
+        printingBluetooth = !share
         UIApplication.shared.isIdleTimerDisabled = true
         defer {
-            labels.pause()
+            printingBluetooth = false
+            batch?.cancel()
+            batch = nil
             UIApplication.shared.isIdleTimerDisabled = false
         }
         do {
             if !share && !printer.ready { throw Notice("Hãy kết nối máy in Bluetooth trước khi gửi.") }
+            if official {
+                batch = A7PrintBatch(orders:orders,links:links) { [vtp] draft,link in
+                    let pdf = try await vtp.pdf(draft,from:link)
+                    try Task.checkCancellation()
+                    if share { return pdf }
+                    // Rasterise at printer resolution off the Bluetooth delegate queue.
+                    return try await Task.detached(priority:.userInitiated) { try paper.job(pdf) }.value
+                }
+            }
             for (i,draft) in orders.enumerated() {
                 if cancelled { break }
+                if !share && !printer.ready { throw Notice("Mất kết nối máy in. Đã dừng gửi tem.") }
                 emit("progress",["name":draft.name,"index":i+1,"total":orders.count])
                 let file: Data
-                if official { file = try await labels.take(draft) }
-                else { file = try paper.draftLabel(draft) }
+                if let batch { file = try await batch.next(for:draft) }
+                else {
+                    let pdf = try paper.draftLabel(draft)
+                    file = share ? pdf : try paper.job(pdf)
+                }
                 if cancelled { break }
                 if share {
                     try paper.append(file,to:combined)
                 } else {
-                    let data = try paper.job(file)
-                    if official && i+1 < orders.count {
-                        labels.prepare([orders[i+1]])
-                    }
+                    guard printer.ready else { throw Notice("Mất kết nối máy in. Đã dừng gửi tem.") }
                     emit("progress",["name":draft.name,"index":i+1,"total":orders.count,"sending":true])
                     uncertain = draft.id
-                    try await printer.send(data)
+                    try await printer.send(file)
                     uncertain = ""
                     sent.append(draft.id)
                     history.mark(account:owner,id:draft.id)
@@ -215,6 +242,10 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
             }
             return ["sent":sent]
         } catch {
+            if cancelled && uncertain.isEmpty { return ["sent":sent,"notice":"Đã dừng theo yêu cầu."] }
+            if !share && !printer.ready && error is CancellationError {
+                return ["sent":sent,"notice":"Mất kết nối máy in. Đã dừng gửi tem.","uncertain":uncertain]
+            }
             return ["sent":sent,"notice":Self.reason(error),"uncertain":uncertain,"signedOut":vtp.account == nil]
         }
     }

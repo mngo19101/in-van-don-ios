@@ -206,9 +206,20 @@ final class ViettelPostTests: XCTestCase {
         let list = try await api.drafts(days:30)
         XCTAssertEqual(list.map(\.id),["123456789012","X2"])
         XCTAssertEqual(Fixture.queries.map { $0.string("ORDER_STATUS") },["-100","-100"])
+        let links = PrintLinks { draft in try await api.link(draft) }
+        links.prepare(list)
+        for _ in 0..<500 where links.preparing { try await Task.sleep(nanoseconds:5_000_000) }
+        XCTAssertFalse(links.preparing)
+        XCTAssertEqual(Fixture.ids,["123456789012","X2","X2"])
+        XCTAssertFalse(Fixture.paths.contains("/report"))
+        XCTAssertFalse(Fixture.paths.contains("/sample.pdf"))
+        print("A7 preflight: 2 links, 0 reports and 0 PDFs opened")
+        let batch = A7PrintBatch(orders:list,links:links) { draft,url in
+            try await api.pdf(draft,from:url)
+        }
         let combined = PDFDocument()
         for item in list {
-            let file = try await api.pdf(item)
+            let file = try await batch.next(for:item)
             let job = try paper.job(file)
             XCTAssertGreaterThan(job.count,50000)
             try paper.append(file,to:combined)

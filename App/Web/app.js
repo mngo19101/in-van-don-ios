@@ -24,12 +24,12 @@ function scheduleWarm(){
   clearTimeout(warmTimer);
   warmTimer=setTimeout(()=>{
     const p=prefs();
-    if(!user||busy||document.hidden||$('orders').hidden||$('setup').open||!device.connected||
+    if(!user||busy||document.hidden||$('orders').hidden||$('setup').open||
        p.mode!=='bt'||p.label!=='official'||p.prepare==='off')return;
-    const ids=new Set(selected);
+    const ids=new Set(items.filter(d=>selected.has(d.id)).map(d=>d.id));
     if(p.prepare==='visible') for(const row of onscreen)if(row.isConnected)ids.add(row.dataset.order);
-    native('prepare',{ids:Array.from(ids).slice(0,12)}).catch(()=>{});
-  },140);
+    native('prepareLinks',{ids:Array.from(ids).slice(0,24)}).catch(()=>{});
+  },85);
 }
 const observer=new IntersectionObserver(entries=>{
   for(const entry of entries){
@@ -226,7 +226,11 @@ function updatePrinter(info){
   set('hint',connected?'Đã nối '+name+'. In thử trước khi in nhiều đơn.':info.scanning?'Đang tìm máy in gần đây…':'Bật Bluetooth và máy in. Nếu máy không hỗ trợ BLE hoặc TSPL, hãy chọn Chia sẻ PDF.');
   if(!connected && computers) set('hint','Chọn Máy in ảo A7 hoặc tên PC đang mở máy in ảo. Chỉ kết nối với dịch vụ in A7.');
   if(connected && info.virtual) set('hint',info.fast?'Đã nối máy in ảo tốc độ cao. Tem sẽ hiện trên PC.':'Đã nối máy in ảo bản cũ. Mở bản Nhanh trên PC để gửi nhanh hơn.');
-  if(official&&!pdf()&&$('prepare').value!=='off')set('labelHelp','App lấy trước phiếu A7 và giữ tối đa 60 giây trên iPhone. Chỉ gửi tới máy in khi bạn bấm In.');
+  if(official){
+    set('labelHelp',pdf()?'Khi bạn xuất PDF, Viettel Post có thể đánh dấu Đã in ngay cả khi bạn hủy chia sẻ.':
+      $('prepare').value==='off'?'Chỉ lấy liên kết và tải tem A7 khi bạn bấm In.':
+      'App chỉ chuẩn bị liên kết. Khi bạn bấm In, app mới tải tem A7 và Viettel Post có thể ghi nhận Đã in.');
+  }
   scheduleWarm();
   $('devices').replaceChildren();
   if(!connected)for(const d of info.devices||[]){
@@ -298,7 +302,7 @@ async function print(list){
   const viaPDF=pdf();
   set('process',viaPDF?'Đang tạo PDF':'Đang gửi lệnh in');
   $('cancel').disabled=false;set('cancel',viaPDF?'Dừng tạo PDF':'Dừng sau tem này');
-  set('active',$('label').value==='official'?'Đang lấy tem Viettel Post…':'Đang tạo tem mã nháp…');
+  set('active',$('label').value==='official'?'Đang tải tem A7…':'Đang tạo tem mã nháp…');
   $('progressBar').max=list.length;$('progressBar').value=0;
   $('progress').showModal();
   const begin=performance.now();
@@ -333,7 +337,7 @@ window.eventFromApp=(key,value)=>{
     if(row)paintStatus(row.querySelector('.print-state'),true);
   }
   if(key==='progress'){
-    if(!pdf())set('process',value.sending?'Đang gửi qua Bluetooth':'Đang chuẩn bị tem');
+    if(!pdf())set('process',value.sending?'Đang gửi qua Bluetooth':$('label').value==='official'?'Đang tải tem A7':'Đang tạo tem nội bộ');
     set('active',value.index+'/'+value.total+' · '+value.name);
     $('progressBar').value=value.index;
   }
