@@ -1,6 +1,6 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
-import http.server,threading,functools,sys
+import http.server,threading,functools,sys,json
 class Quiet(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*a): pass
 root=Path("App/Web")
@@ -15,7 +15,11 @@ window.printed=new Set();
 window.webkit={messageHandlers:{ios:{async postMessage(x){
  const a=x.action;
  calls.push(a);
- if (a==='boot')return {printer:bluetooth};
+ if (a==='boot')return {printer:bluetooth,stickers:window.stickersForTests};
+ if (a==='printSticker'){
+  window.stickerJob=x;
+  return {sent:x.copies};
+ }
  if(a==='login')return {otp:true,email:true};
  if(a==='verify')return {phone:'0900 000 000',name:'Shop mẫu'};
  if(a==='drafts')return {items:names.map((name,i)=>({id:String(i),name,printed:printed.has(String(i))}))};
@@ -48,7 +52,7 @@ with sync_playwright() as pw:
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.on('console',lambda m:errors.append(m.text) if m.type=='error' and '404' not in m.text else None)
- p.add_init_script(mock)
+ p.add_init_script('window.stickersForTests='+json.dumps(json.loads((root/'tem/catalog.json').read_text('utf8')))+';'+mock)
  p.goto('http://127.0.0.1:%s/' % server.server_port)
  p.evaluate('document.fonts.ready')
  def snap(n):
@@ -64,6 +68,13 @@ with sync_playwright() as pw:
   assert slide[2]<=slide[1]+1,slide
   print(slide)
  snap('login');dims()
+ click('#openStickers');wait('stickers')
+ assert not p.locator('#tabs').is_visible()
+ assert p.locator('.sticker').count()>=6
+ click('.sticker');wait('quantity');check('stickerName','Máy ảnh')
+ click('#more');check('sendSticker','In 2 tem');click('#sendSticker')
+ assert p.evaluate("stickerJob.copies===2 && stickerJob.sticker==='camera' && !calls.includes('drafts') && !calls.includes('print')")
+ click('#toLogin')
  click('#tryPrinter');wait('setup');click('#test')
  assert p.evaluate("calls.includes('test') && !calls.includes('login')")
  click('#setup .close')
@@ -76,6 +87,20 @@ with sync_playwright() as pw:
  assert done()==0 and p.locator('.print-state').all_text_contents()==['Chưa in']*7
  assert p.locator('#batch').is_disabled()
  assert p.evaluate("!calls.includes('print') && !calls.includes('prepare')")
+ click('.pick');click('#tabStickers');snap('tem');dims()
+ assert p.evaluate("Array.from(document.querySelectorAll('.sticker img')).every(i=>i.naturalWidth===1050)")
+ click('#stickerPrinter');assert not p.locator('#waybillType').is_visible();click('#setup .close')
+ click('.sticker');wait('quantity')
+ assert p.locator('#quantity input').count()==1
+ assert p.locator('#less').is_disabled()
+ fill('copies','0');assert p.locator('#sendSticker').is_disabled()
+ fill('copies','99');assert p.locator('#more').is_disabled()
+ p.locator('#preset button').nth(2).click()
+ check('sendSticker','In 10 tem');snap('quantity')
+ click('#sendSticker')
+ assert p.evaluate("stickerJob.copies===10 && stickerJob.sticker==='camera' && !calls.includes('print')")
+ click('#tabOrders');check('batch','In 1 đơn');assert done()==0
+ click('.pick')
  click('#choose');check('labelHelp','chỉ chuẩn bị liên kết');p.select_option('#prepare','off');click('#setup .close')
  p.evaluate('window.warmed=null');click('.pick')
  p.wait_for_timeout(320);assert p.evaluate('window.warmed') is None
@@ -110,6 +135,11 @@ with sync_playwright() as pw:
  click('#accountPrinter');snap('setup');click('#forget');click('#scan');click('#devices button');click('#setup .close')
  click('#account .back');click('#choose');p.select_option('#mode','pdf');click('#setup .close')
  p.evaluate('window.fail=false');check('batch','Xuất PDF 4')
+ click('#tabStickers');p.locator('.sticker').nth(1).click()
+ check('sendSticker','Xuất PDF 1 tem')
+ click('#sendSticker')
+ assert p.evaluate("stickerJob.mode==='pdf' && stickerJob.sticker==='thanks' && stickerJob.copies===1")
+ click('#tabOrders');check('batch','Xuất PDF 4')
  click('#batch');wait('result');check('title','Đã chia sẻ PDF')
  click('#result .back')
  assert done()==4
@@ -123,6 +153,10 @@ with sync_playwright() as pw:
  for w,h in [(320,568),(375,667),(393,852),(430,932)]:
   p.set_viewport_size(dict(width=w,height=h));dims()
   assert p.evaluate("[...document.querySelectorAll('.row')].every(r=>r.scrollWidth<=r.clientWidth+1)")
+  click('#tabStickers');dims()
+  p.locator('.sticker').last.click();wait('quantity')
+  assert p.evaluate("document.getElementById('quantity').scrollWidth<=document.getElementById('quantity').clientWidth+1")
+  click('#quantity .close');click('#tabOrders')
  click('#settings');click('#exit');click('#confirm');wait('login');assert p.locator('.row').count()==0
  assert p.input_value('#password')==''
  print('Errors',errors)

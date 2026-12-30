@@ -121,3 +121,57 @@ dialog #toast{top:auto;bottom:var(--bottom);pointer-events:none}
 }
 @media(max-width:360px){:root{--edge:12px}.row .pick{gap:8px;padding-left:6px}#signin{padding-inline:18px}.sheet{padding-inline:16px}.card{padding-inline:10px}}
 @media(max-height:490px){.hero{min-height:70px;height:22vh}#sentImage{display:none}.page{min-height:100%;height:auto}main{overflow:auto}dialog{max-height:96vh}}
+
+/* Tab bar and local label gallery */
+main{display:flex;flex-direction:column;background:var(--soft)}
+.page{flex:1;min-height:0;height:auto}
+#tabs{flex:none;display:flex;background:white;border-top:1px solid #e3e3e9;padding:6px 10px max(9px,env(safe-area-inset-bottom))}
+#tabs button{flex:1;height:49px;gap:4px;color:#686b75;flex-direction:column;font-size:11px;font-weight:600}
+#tabs button[aria-current]{color:var(--red);font-weight:700}
+#tabs svg,.tagBadge svg{width:24px;height:24px}
+#tabs [aria-current] svg{stroke-width:2.3}
+#orders,#account,#stickers{padding-bottom:14px}
+#orders,#stickers{gap:10px}
+#orders .primary{box-shadow:none}
+#orders .tools{height:37px}
+#orders .row+.row{border-top:1px solid #eeeef2}
+#orders .row{border-radius:0}
+#orders .picked{background:white}
+#orders .single{background:var(--soft)}
+.localActions{display:flex;align-items:center;justify-content:space-evenly;flex-wrap:wrap}
+.localActions button{min-height:44px;gap:7px;font-size:13px;color:#b80f2c;font-weight:600}
+.localActions:has(#openStickers)::after{content:"";order:1;width:1px;height:16px;background:#d9dbe1}
+#tryPrinter{order:2}
+.tagBadge{color:var(--red);border-radius:50%;background:#fbe4ea;display:grid;place-items:center;width:44px;height:44px}
+#stickerDot{width:8px;height:8px;border-radius:50%;background:#efbf75}
+#stickerDot.on{background:#3dd68c}
+#gallery{margin:4px -2px 0;padding:1px 2px 5px;border-radius:16px}
+#stickerList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.sticker{display:flex;flex-direction:column;overflow:hidden;align-items:stretch;background:white;border-radius:17px;box-shadow:0 1px 3px #181a2410}
+.proof{display:grid;place-items:center;padding:14px 10px;background:#f9e6eb}
+.proof img{width:100%;display:block;aspect-ratio:105/74;border-radius:6px;background:white;box-shadow:0 2px 5px #22242b1f,0 0 0 1px #181a2408}
+.sticker:nth-child(6n+2) .proof{background:#e9e6f8}
+.sticker:nth-child(6n+3) .proof{background:#f9ead7}
+.sticker:nth-child(6n+4) .proof{background:#deecf9}
+.sticker:nth-child(6n+5) .proof{background:#dcf0e9}
+.sticker:nth-child(6n+6) .proof{background:#f8edcb}
+.caption{display:flex;align-items:center;justify-content:space-between;padding:12px 13px;font-weight:700;text-align:left}
+.caption svg{width:17px;height:17px;transform:rotate(180deg);color:#858894}
+#stickerForm{gap:16px;text-align:left}
+#stickerForm header{justify-content:space-between}
+#stickerForm .icon{background:var(--soft);border-radius:50%}
+#stickerForm .proof{border-radius:18px;padding:14px;background:#f3f3f6}
+#stickerForm img{border-radius:10px;max-height:35vh;object-fit:contain}
+.qtyRow,#preset,.stepper{display:flex;align-items:center;justify-content:space-between}
+.qtyRow{font-size:17px;font-weight:700}
+.stepper{background:var(--soft);border-radius:15px}
+.stepper button{color:var(--red);width:46px;height:48px;touch-action:manipulation}
+.stepper button:disabled{color:var(--muted)}
+.stepper input{font-size:21px;font-weight:700;text-align:center;width:54px;height:42px;background:white;border-radius:11px;box-shadow:0 1px 4px #0001}
+#preset{gap:8px}
+#preset button{flex:1;min-height:44px;background:var(--soft);font-weight:600;border-radius:13px;font-size:15px}
+#preset [aria-pressed=true]{background:#fff0f2;color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red)}
+#toast{pointer-events:none}
+@media(max-width:359px){#stickerList{gap:9px}.caption{font-size:13px;padding:11px 9px}.proof{padding:10px 7px}.localActions button{font-size:12px;gap:4px}}
+@media(max-height:750px){#orders,#stickers{gap:7px;padding-bottom:9px}#stickerForm{gap:10px}#stickerForm .proof{padding:9px}#orders .tools{height:34px}.device{padding:9px 13px}#tabs{padding-top:3px}}
+@media(max-height:490px){main{display:block;overflow:auto}.page{min-height:100%;height:auto}#tabs{position:sticky;bottom:0}}

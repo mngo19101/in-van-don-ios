@@ -25,7 +25,7 @@ struct Paper {
         return pdf
     }
 
-    private func draw(_ pdf: CGPDFPage, on context: CGContext, in box: CGRect) {
+    func draw(_ pdf: CGPDFPage, on context: CGContext, in box: CGRect) {
         let rect = pdf.getBoxRect(.cropBox)
         let landscape = (rect.width > rect.height) != (pdf.rotationAngle % 180 != 0)
         // Quartz fits oversized pages but doesn't enlarge small ones. First set the
@@ -41,7 +41,8 @@ struct Paper {
     }
 
     // Quartz draws PDFs with the origin at the lower left. Memory row zero is the top edge.
-    func job(_ bytes: Data) throws -> Data {
+    func job(_ bytes: Data, copies: Int = 1) throws -> Data {
+        guard StickerRequest.range.contains(copies) else { throw Notice("Số lượng tem không hợp lệ.") }
         let pdf = try validPage(bytes)
         let w = columns, h = rows
         guard let bitmap = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w,
@@ -63,7 +64,7 @@ struct Paper {
         let left = (width*scale-w)/2
         var data = Data("SIZE \(width) mm,\(height) mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\nREFERENCE 0,0\r\nCLS\r\nBITMAP \(left),\(scale),\(w/8),\(h),0,".utf8)
         data.append(contentsOf:mask)
-        data.append(Data("\r\nPRINT 1,1\r\n".utf8))
+        data.append(Data("\r\nPRINT 1,\(copies)\r\n".utf8))
         return data
     }
 

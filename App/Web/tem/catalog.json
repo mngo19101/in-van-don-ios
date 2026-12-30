@@ -1,0 +1,26 @@
+[
+  {
+    "id": "camera",
+    "name": "Máy ảnh"
+  },
+  {
+    "id": "thanks",
+    "name": "Cảm ơn"
+  },
+  {
+    "id": "fragile",
+    "name": "Hàng dễ vỡ"
+  },
+  {
+    "id": "rain",
+    "name": "Tránh nước"
+  },
+  {
+    "id": "gift",
+    "name": "Quà tặng"
+  },
+  {
+    "id": "rating",
+    "name": "Đánh giá"
+  }
+]

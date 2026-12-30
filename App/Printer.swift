@@ -24,8 +24,9 @@ final class Printer: NSObject, @preconcurrency CBCentralManagerDelegate, @precon
     private var scanning = false
     var changed: (() -> Void)?
     var ready: Bool { device?.state == .connected && write != nil }
+    var virtual: Bool { fast || write?.uuid == Self.virtualInput }
     var state: Object {
-        ["connected":ready, "scanning":scanning, "virtual":fast || write?.uuid == Self.virtualInput, "fast":fast,
+        ["connected":ready, "scanning":scanning, "virtual":virtual, "fast":fast,
          "name":device.flatMap { names[$0.identifier] } ?? "FlashLabel A318BT",
          "devices":nearby.keys.sorted(by: { $0.uuidString < $1.uuidString }).map {
              ["id":$0.uuidString,"name":names[$0] ?? "Máy in"] }]

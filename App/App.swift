@@ -113,7 +113,7 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
     private func handle(_ action: String, _ args: Object) async throws -> Object {
         switch action {
         case "boot":
-            var result: Object = ["printer":printer.state]
+            var result: Object = ["printer":printer.state,"stickers":Sticker.catalog.map { $0.item }]
             result["preferences"] = UserDefaults.standard.dictionary(forKey:"printOptions") ?? [:]
             if let profile = vtp.account?.profile { result["user"] = profile }
             return result
@@ -133,7 +133,7 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
             return [:]
         default: break
         }
-        let localActions = ["preferences","scan","stop","connect","disconnect","test"]
+        let localActions = ["preferences","scan","stop","connect","disconnect","test","printSticker"]
         guard vtp.account != nil || localActions.contains(action) else {
             throw Notice("Phiên đã hết hạn. Vui lòng đăng nhập lại.")
         }
@@ -167,6 +167,12 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
         case "connect": try await printer.connect(args.string("id"))
         case "disconnect": links.clear(); printer.disconnect()
         case "test": try await printer.send(paper.job(paper.testSheet()))
+        case "printSticker":
+            guard let qty = args["copies"] as? Int, ["bt","pdf"].contains(args.string("mode")) else {
+                throw Notice("Kiểm tra số lượng và cách in.")
+            }
+            let request = try StickerRequest(id:args.string("sticker"),copies:qty)
+            return try await printSticker(request,paper:paper,share:args.string("mode") == "pdf")
         case "print":
             let orders = try Self.selection(args["ids"] as? [String] ?? [], in:available)
             return await send(orders,paper:paper,share:args.string("mode") == "pdf",official:args.string("label") != "draft")
@@ -181,6 +187,33 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
             guard let d = available[id] else { throw Notice("Đơn không còn trong danh sách. Hãy tải lại.") }
             return d
         }
+    }
+
+    private func printSticker(_ request: StickerRequest, paper: Paper, share: Bool) async throws -> Object {
+        cancelled = false
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
+        if share {
+            let data = try await Task.detached(priority:.userInitiated) { try request.pdf(paper) }.value
+            guard !cancelled else { return ["sent":0] }
+            let shared = try await sharePDF(data,filename:"Tem.pdf")
+            return ["sent":shared ? request.copies : 0]
+        }
+        guard printer.ready else { throw Notice("Hãy kết nối máy in trước khi in tem.") }
+        let virtual = printer.virtual
+        let job = try await Task.detached(priority:.userInitiated) {
+            try request.packets(paper,virtual:virtual)
+        }.value
+        for index in 0..<job.count {
+            if cancelled { return ["sent":index] }
+            guard printer.ready && printer.virtual == virtual else {
+                return ["sent":index,"notice":"Máy in đã ngắt kết nối. Kiểm tra tem trước khi in lại."]
+            }
+            do { try await printer.send(job.data) }
+            catch { return ["sent":index,"notice":"\(Self.reason(error)) Kiểm tra tem trước khi in lại."] }
+            if virtual { emit("stickerProgress",["count":index+1,"total":job.count]) }
+        }
+        return ["sent":request.copies]
     }
 
     private func send(_ orders: [Draft], paper: Paper, share: Bool, official: Bool) async -> Object {
@@ -249,11 +282,11 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
             return ["sent":sent,"notice":Self.reason(error),"uncertain":uncertain,"signedOut":vtp.account == nil]
         }
     }
-    private func sharePDF(_ bytes: Data) async throws -> Bool {
+    private func sharePDF(_ bytes: Data, filename: String = "Van-don-A7.pdf") async throws -> Bool {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("A7-"+UUID().uuidString)
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
         defer { try? FileManager.default.removeItem(at:folder) }
-        let url = folder.appendingPathComponent("Van-don-A7.pdf")
+        let url = folder.appendingPathComponent(filename)
         try bytes.write(to:url,options:[.atomic,.completeFileProtection])
         return await withCheckedContinuation { finish in
             let sheet = UIActivityViewController(activityItems:[url],applicationActivities:nil)

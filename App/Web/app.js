@@ -44,6 +44,12 @@ const visible=()=>items.filter(d=>fold(d.name).includes(fold($('search').value))
 function page(id){
   document.activeElement?.blur();
   document.querySelectorAll('main .page').forEach(n=>{n.hidden=n.id!==id});
+  $('tabs').hidden=!user||!['orders','stickers','account'].includes(id);
+  $('toLogin').hidden=!!user;
+  for(const tab of $('tabs').children){
+    if(tab.dataset.page===id)tab.setAttribute('aria-current','page');
+    else tab.removeAttribute('aria-current');
+  }
   $(id).scrollTop=0;
   $('toast').hidden=true;
   scheduleWarm();
@@ -200,7 +206,13 @@ $('toggleAll').onclick=()=>{
   rows.forEach(d=>remove?selected.delete(d.id):selected.add(d.id));render();
 };
 $('batch').onclick=()=>print(items.filter(d=>selected.has(d.id)));
-$('settings').onclick=()=>{if(!busy)page('account')};
+for(const tab of $('tabs').children)tab.onclick=()=>{
+  if(busy||!user)return;
+  page(tab.dataset.page);
+  if(tab.dataset.page==='orders'&&stale)refresh();
+};
+$('openStickers').onclick=()=>{if(!busy)page('stickers')};
+$('toLogin').onclick=()=>{if(!busy)page('login')};
 $('exit').onclick=()=>{if(!busy)$('logout').showModal()};
 $('confirm').onclick=async()=>{if(await request('logout'))clearSession()};
 $('days').onchange=async()=>{stale=true;await request('preferences')};
@@ -213,13 +225,18 @@ function updatePrinter(info){
   const status=pdf()?'Chia sẻ PDF':connected?'Đã kết nối':'Chạm để kết nối';
   const name=pdf()?'PDF · FlashLabel':info.name||'FlashLabel A318BT';
   const official=$('label').value==='official';
+  const stickers=!$('stickers').hidden;
+  set('stickerMachine',name);set('stickerState',status+' · '+prefs().size.replace('x',' × ')+' mm');
+  $('stickerDot').classList.toggle('on',live);
+  $('waybillType').hidden=$('labelHelp').hidden=stickers;
+  set('pdfHelp',stickers?'Mỗi tem một trang. Mở PDF bằng FlashLabel để in.':'Mỗi đơn một trang A7. Lưu PDF hoặc mở bằng ứng dụng FlashLabel để in.');
   set('machine',name);set('state',status+(official?' · Khổ A7':' · Mã nội bộ A7'));
   set('labelHelp',official?'Lấy phiếu A7 trực tiếp từ Viettel Post và giữ nguyên đơn nháp.':'Tem gồm tên và mã vạch của đơn nháp, dùng để phân loại hàng.');
   set('accountName',name);set('connection',status);
   set('dimensions','A7 · '+prefs().size.replace('x',' × ')+' mm');
   $('connection').classList.toggle('on',live);$('dot').classList.toggle('on',live);
   $('ble').hidden=$('resolution').hidden=pdf();$('pdfHelp').hidden=!pdf();
-  $('prefetchRow').hidden=pdf()||!official;
+  $('prefetchRow').hidden=stickers||pdf()||!official;
   $('scan').hidden=connected;$('scanPC').hidden=connected||!!info.scanning;
   $('forget').hidden=$('test').hidden=!connected;
   set('scan',info.scanning?'Dừng tìm':'Tìm máy in');
@@ -244,6 +261,7 @@ function updatePrinter(info){
     $('devices').append(btn);
   }
   fillTools();
+  if($('quantity').open)paintQuantity();
 }
 async function stopScan(){
   clearTimeout(scanTimer);
@@ -252,7 +270,7 @@ async function stopScan(){
     if(r)updatePrinter(r);
   }
 }
-for(const id of ['choose','paper','accountPrinter'])$(id).onclick=()=>{
+for(const id of ['choose','paper','accountPrinter','stickerPrinter'])$(id).onclick=()=>{
   if(!busy){updatePrinter(device);$('setup').showModal()}
 };
 async function startScan(pc){
@@ -298,8 +316,9 @@ $('cancel').onclick=async()=>{
 };
 async function print(list){
   if(!list.length||busy)return;
-  if(!pdf()&&!device.connected){$('setup').showModal();return}
+  if(!pdf()&&!device.connected){$('choose').click();return}
   const viaPDF=pdf();
+  $('cancel').hidden=false;
   set('process',viaPDF?'Đang tạo PDF':'Đang gửi lệnh in');
   $('cancel').disabled=false;set('cancel',viaPDF?'Dừng tạo PDF':'Dừng sau tem này');
   set('active',$('label').value==='official'?'Đang tải tem A7…':'Đang tạo tem mã nháp…');
@@ -330,6 +349,10 @@ async function print(list){
 }
 window.eventFromApp=(key,value)=>{
   if(key==='bluetooth') updatePrinter(value);
+  if(key==='stickerProgress'){
+    $('progressBar').value=value.count;
+    set('active',value.count+'/'+value.total+' tem');
+  }
   if(key==='printed'){
     const draft=items.find(d=>d.id===value.id);
     if(draft)draft.printed=true;
@@ -344,9 +367,86 @@ window.eventFromApp=(key,value)=>{
 };
 (async()=>{
   const r=await request('boot');
+  renderStickers(r?.stickers||[]);
   for(const [field,value] of Object.entries(r?.preferences||{})){
     if(Object.hasOwn(prefs(),field)&&Array.from($(field).options).some(o=>o.value===value))$(field).value=value;
   }
   updatePrinter(r?.printer||{});
   if(r?.user)await signedIn(r.user);
 })();
+
+// Local stickers use bundled artwork. They never read the selected draft IDs.
+let activeSticker;
+function renderStickers(catalog){
+  $('noStickers').hidden=catalog.length>0;
+  $('stickerList').replaceChildren(...catalog.map(entry=>{
+    const btn=node('button','sticker');
+    const surface=node('span','proof');
+    const img=node('img');
+    img.src='tem/'+entry.id+'.png';img.alt='';
+    surface.append(img);
+    const label=node('span','caption',entry.name);
+    label.append(icon('back'));
+    btn.append(surface,label);
+    btn.onclick=()=>{
+      if(busy)return;
+      activeSticker=entry;
+      set('stickerName',entry.name);
+      $('stickerPreview').src=img.src;
+      $('stickerPreview').alt=entry.name;
+      $('copies').value='1';paintQuantity();
+      $('quantity').showModal();
+      $('quantity').scrollTop=0;
+    };
+    return btn;
+  }));
+}
+function paintQuantity(){
+  const n=Number($('copies').value);
+  const valid=Number.isInteger(n)&&n>=1&&n<=99;
+  $('less').disabled=n<=1;
+  $('more').disabled=n>=99;
+  for(const btn of $('preset').children)btn.setAttribute('aria-pressed',Number(btn.textContent)===n);
+  $('sendSticker').disabled=!valid;
+  $('sendSticker').replaceChildren(icon('printer'),!valid?'Chọn từ 1 đến 99 tem':
+    pdf()?'Xuất PDF '+n+' tem':'In '+n+' tem');
+}
+function setCopies(n){
+  $('copies').value=String(Math.max(1,Math.min(99,n)));
+  paintQuantity();
+}
+$('less').onclick=()=>setCopies(Number($('copies').value)-1);
+$('more').onclick=()=>setCopies(Number($('copies').value)+1);
+for(const btn of $('preset').children)btn.onclick=()=>setCopies(Number(btn.textContent));
+$('copies').onclick=()=>$('copies').select();
+$('copies').oninput=()=>{
+  $('copies').value=$('copies').value.replace(/[^0-9]/g,'');
+  paintQuantity();
+};
+$('copies').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('copies').blur()}};
+$('stickerForm').onsubmit=async e=>{
+  e.preventDefault();
+  const n=Number($('copies').value), item=activeSticker, viaPDF=pdf();
+  if(busy||!item||!Number.isInteger(n)||n<1||n>99)return;
+  if(!viaPDF&&!device.connected){$('stickerPrinter').click();return}
+  $('quantity').close();
+  const multiple=!viaPDF&&device.virtual&&n>1;
+  set('process',viaPDF?'Đang tạo PDF':'Đang gửi lệnh in');
+  set('active',item.name+' · '+n+' tem');
+  $('cancel').hidden=!multiple;
+  $('cancel').disabled=false;
+  set('cancel','Dừng sau tem này');
+  $('progressBar').max=n;
+  if(multiple)$('progressBar').value=0;else $('progressBar').removeAttribute('value');
+  $('progress').showModal();
+  const reply=await request('printSticker',{sticker:item.id,copies:n});
+  $('progress').close();
+  // Errors from request() can be inside the progress sheet while it is open.
+  if(!reply){
+    if(!$('toast').hidden)note($('toast').textContent);
+    return;
+  }
+  if(reply.notice)note((reply.sent?'Đã gửi '+reply.sent+'/'+n+' tem. ':'')+reply.notice);
+  else if(reply.sent===n)note((viaPDF?'Đã chia sẻ PDF · ':'Đã gửi lệnh in · ')+n+' tem '+item.name);
+  else note(viaPDF?'Đã hủy chia sẻ PDF.':'Đã dừng · Đã gửi '+reply.sent+'/'+n+' tem.');
+};
