@@ -1,6 +1,6 @@
 # In vận đơn A7 cho iPhone
 
-Ứng dụng độc lập cho iOS 16 trở lên. Giao diện dựa trên 5 màn hình trong file In vận đơn.html. Mã Swift xử lý đăng nhập, tải đơn và gửi lệnh in. Giao diện, hình minh họa và phông chữ Be Vietnam Pro nằm trong app. Ứng dụng không dùng tài khoản hoặc máy chủ ChốtLive.
+Ứng dụng độc lập cho iOS 16 trở lên với ba tab **Đơn nháp**, **Tem** và **Tài khoản**. Mã Swift xử lý đăng nhập, tải đơn và gửi lệnh in. Giao diện, hình minh họa và phông chữ Be Vietnam Pro nằm trong app. Ứng dụng không dùng tài khoản hoặc máy chủ ChốtLive.
 
 ## Cài trên iPhone
 
@@ -10,7 +10,16 @@ Bản IPA do quy trình build tạo ra chưa ký. Có thể ký và cài bằng 
 2. Mở Sideloadly, chọn iPhone, kéo tệp **In-van-don-A7.ipa** vào ô IPA và làm theo các bước ký bằng tài khoản Apple của bạn. Không gửi mật khẩu hoặc OTP vào cuộc trò chuyện.
 3. Nếu iOS yêu cầu tin cậy nhà phát triển, kiểm tra đúng tài khoản mình vừa dùng tại **Cài đặt → Cài đặt chung → VPN & Quản lý thiết bị**. Xem [hướng dẫn của Sideloadly](https://sideloadly.io/faq) nếu gặp lỗi cài đặt.
 
-## In lần đầu
+## In tem rời
+
+1. Vào tab **Tem**. Bạn cũng có thể bấm **In tem** ngay trên màn hình đăng nhập. Các hình tem nằm sẵn trong app. In tem rời không yêu cầu tài khoản Viettel Post và không thay đổi danh sách hay lịch sử in đơn.
+2. Chạm thanh máy in, chọn đúng khổ giấy và độ phân giải rồi kết nối máy in. Thiết lập máy in dùng chung với **Đơn nháp**.
+3. Chạm vào hình để xem tem lớn. **Máy ảnh** có dòng **Mã đơn hàng** để viết tay trên giấy. Có thêm các tem Cảm ơn, Hàng dễ vỡ, Tránh nước, Quà tặng và Đánh giá.
+4. Chọn nhanh số lượng hoặc chạm vào con số để nhập từ 1 đến 99. Kiểm tra số lượng rồi bấm **In**. Nên thử một bản trước khi in hàng loạt.
+
+Với máy in thật, app gửi hình một lần kèm số bản trong [lệnh PRINT của TSPL](https://fs.tscprinters.com/system/files/31-0000001-00_tspl_tspl2_programming_3_0.pdf#page=49). Khi máy đã nhận lệnh, app không thể dừng từng bản trong lô. Máy in ảo nhận từng bản riêng. Trong chế độ **Chia sẻ PDF**, mỗi bản là một trang.
+
+## In vận đơn lần đầu
 
 1. Mở **In vận đơn** và nhập tài khoản Viettel Post. Nếu được yêu cầu OTP, chọn SMS hoặc email rồi nhập mã trong app. Dữ liệu phiên được lưu trong Keychain của thiết bị. App không lưu mật khẩu.
 2. Chạm thanh máy in màu đen. Chọn **Loại tem** và đúng kích thước cuộn giấy. Mặc định A7 là 74 × 105 mm, có thêm 75 × 100 và 70 × 100 mm. Đặt độ phân giải theo tem thông số trên máy.
@@ -45,5 +54,8 @@ Dùng XcodeGen trên macOS để tạo project từ project.yml và build scheme
 Kiểm tra bổ sung trong thư mục checks dùng Python 3. Chạy từ thư mục dự án.
 
 - `python checks/ui.py` dùng Playwright và Chromium để kiểm tra giao diện với dữ liệu mẫu. Ảnh lưu ở .work/check.
+- `python checks/ui.py --webkit` chạy lại các thao tác đó trên WebKit.
+- `python checks/make_stickers.py` dùng Chromium để tạo các tệp PDF, hình xem trước và danh sách tem trong `App/Web/tem`. Để thêm tem, khai báo thiết kế trong `designs` rồi chạy lại lệnh này.
 - `python checks/ipa.py <đường-dẫn-IPA>` kiểm tra cấu trúc bản cài đặt và tài nguyên giao diện.
 - `python checks/barcode.py <thư-mục-kết-quả-máy-ảo>` dùng PyMuPDF, Pillow và zxing-cpp để đối chiếu mã vạch trên PDF và gói lệnh TSPL do XCTest tạo.
+- `python checks/stickers.py <thư-mục-kết-quả-máy-ảo>` kiểm tra ba bản PDF giống nhau, khổ giấy, chiều xoay, lề và hình tem từ lệnh TSPL so với ảnh trong tab Tem.

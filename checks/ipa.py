@@ -15,9 +15,9 @@ print('Mach-O arm64 executable',len(binary),'bytes')
 for file in Path('App/Web').rglob('*'):
  if file.is_file():
   a=archive.read(root+file.relative_to('App').as_posix())
-  if file.suffix in ('.js','.html','.svg','.txt','.css'):
+  if file.suffix in ('.js','.html','.svg','.txt','.css','.json'):
    assert file.read_bytes().replace(b'\r\n',b'\n')==a.replace(b'\r\n',b'\n'), file
   else:
-   assert file.read_bytes()==a
+   assert file.read_bytes()==a, file
 assert not any(f.endswith(('.env','.mobileprovision','.p12','.pem','.key','.db','.swift')) for f in archive.namelist())
 print(len(archive.namelist()),'files. Local resources match. SHA-256',hashlib.sha256(path.read_bytes()).hexdigest())
